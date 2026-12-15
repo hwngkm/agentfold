@@ -80,7 +80,7 @@ def main(argv: list[str] | None = None) -> int:
     target = args[0] if args else ""
     try:
         stdin_text = sys.stdin.read()
-    except Exception:
+    except OSError:
         stdin_text = "{}"
     return run_adapter(target, stdin_text)
 
