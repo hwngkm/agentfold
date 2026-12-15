@@ -1,0 +1,91 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Clinical AI Experiment Reproducibility Manifest",
+  "type": "object",
+  "required": [
+    "git_sha",
+    "dataset_hash",
+    "config_snapshot_hash",
+    "seeds",
+    "split_level",
+    "reporting_guideline",
+    "metrics",
+    "subgroups"
+  ],
+  "properties": {
+    "git_sha": { "type": "string", "pattern": "^[0-9a-fA-F]{7,40}$" },
+    "dataset_hash": { "type": "string", "minLength": 1 },
+    "config_snapshot_hash": { "type": "string", "minLength": 1 },
+    "seeds": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "integer" }
+    },
+    "split_level": {
+      "type": "string",
+      "enum": ["patient", "subject", "site"]
+    },
+    "reporting_guideline": {
+      "type": "string",
+      "enum": [
+        "TRIPOD+AI",
+        "TRIPOD-LLM",
+        "CLAIM-2024",
+        "STARD-AI",
+        "DECIDE-AI",
+        "CONSORT-AI",
+        "FUTURE-AI"
+      ]
+    },
+    "metrics": {
+      "type": "object",
+      "required": ["discrimination", "calibration"],
+      "properties": {
+        "discrimination": {
+          "type": "object",
+          "required": ["metric", "value", "ci_low", "ci_high"],
+          "properties": {
+            "metric": { "type": "string" },
+            "value": { "type": "number" },
+            "ci_low": { "type": "number" },
+            "ci_high": { "type": "number" }
+          }
+        },
+        "calibration": {
+          "type": "object",
+          "properties": {
+            "calibration_slope": { "type": "number" },
+            "brier_score": { "type": "number" },
+            "ece": { "type": "number" },
+            "calibration_plot_path": { "type": "string" }
+          }
+        },
+        "decision_curve_path": { "type": "string" }
+      }
+    },
+    "subgroups": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["stratum", "n"],
+        "properties": {
+          "stratum": { "type": "string" },
+          "n": { "type": "integer", "minimum": 1 },
+          "discrimination": { "type": "number" },
+          "calibration_slope": { "type": "number" }
+        }
+      }
+    },
+    "llm_metadata": {
+      "type": "object",
+      "properties": {
+        "model_name": { "type": "string" },
+        "model_version": { "type": "string" },
+        "inference_date": { "type": "string" },
+        "temperature": { "type": "number" },
+        "max_tokens": { "type": "integer" }
+      }
+    }
+  }
+}

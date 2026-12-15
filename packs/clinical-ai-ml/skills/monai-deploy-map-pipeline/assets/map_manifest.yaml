@@ -1,0 +1,47 @@
+# packs/clinical-ai-ml/skills/monai-deploy-map-pipeline/assets/map_manifest.yaml
+# Template manifest for MONAI Deploy App SDK (MAP) with IHE AIR Rev 1.1 metadata.
+# Update model_info.uid on every retrained or modified checkpoint.
+
+api_version: "1.0"
+application:
+  name: "clinical-3d-ct-segmentation-map"
+  version: "0.1.0"
+  timeout_seconds: 300
+  resources:
+    cpu: 4
+    gpu: 1
+    memory: "16Gi"
+    gpu_memory: "16Gi"
+
+# IHE AIR Rev 1.1 Contributing Equipment Sequence (0018,A001) [CAN-KIEM-CHUNG]
+model_info:
+  creator: "hospital-ai-lab"
+  name: "vista3d-or-medsam2-ct-seg"
+  version: "1.0.0"
+  uid: "2.25.000000000000000000000000000000000000001"
+  backbone_license: "Apache-2.0"
+
+dicom_series_selection:
+  selections:
+    - name: "CT Series"
+      conditions:
+        Modality: "(?i)^CT$"
+        ImageType: "(?i).*PRIMARY.*"
+
+operators_pipeline:
+  - DICOMDataLoaderOperator
+  - DICOMSeriesSelectorOperator
+  - DICOMSeriesToVolumeOperator
+  - MonaiBundleInferenceOperator
+  - DICOMSegmentationWriterOperator
+  - DICOMTextSRWriterOperator
+
+outputs:
+  dicom_seg:
+    omit_empty_frames: true
+    require_segment_codes: true
+  dicom_sr:
+    template: "TID1500"
+  clinical_safety:
+    shadow_mode_default: true
+    require_radiologist_signoff: true
