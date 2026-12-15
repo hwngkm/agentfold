@@ -1,0 +1,88 @@
+# packs/healthcare-interop/skills/openehr-fhir-dicom-stack/assets/docker-compose.health-sandbox.yml
+# Localhost-only hospital interoperability sandbox (127.0.0.1 binding).
+# Usage examples:
+#   docker compose -f docker-compose.health-sandbox.yml --profile fhir up -d
+#   docker compose -f docker-compose.health-sandbox.yml --profile imaging --profile oie up -d
+# Never load un-deidentified real patient PHI into this local dev sandbox.
+
+services:
+  hapi-fhir:
+    image: hapiproject/hapi:v7.6.0
+    profiles: ["fhir", "all"]
+    ports:
+      - "127.0.0.1:8081:8080"
+    environment:
+      hapi.fhir.fhir_version: "R4"
+      hapi.fhir.allow_external_references: "false"
+      hapi.fhir.cors.allowed_origin: "http://127.0.0.1:3000"
+
+  ehrbase-db:
+    image: ehrbase/ehrbase-v2-postgres:16.2
+    profiles: ["openehr", "all"]
+    environment:
+      POSTGRES_USER: "${EHRBASE_DB_USER:-ehrbase}"
+      POSTGRES_PASSWORD: "${EHRBASE_DB_PASSWORD:?Set EHRBASE_DB_PASSWORD in .env.local}"
+      POSTGRES_DB: "ehrbase"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${EHRBASE_DB_USER:-ehrbase}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  ehrbase:
+    image: ehrbase/ehrbase:2.10.0
+    profiles: ["openehr", "all"]
+    depends_on:
+      ehrbase-db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8082:8080"
+    environment:
+      DB_URL: "jdbc:postgresql://ehrbase-db:5432/ehrbase"
+      DB_USER: "${EHRBASE_DB_USER:-ehrbase}"
+      DB_PASS: "${EHRBASE_DB_PASSWORD:?Set EHRBASE_DB_PASSWORD in .env.local}"
+
+  orthanc:
+    image: orthancteam/orthanc:24.12.0
+    profiles: ["imaging", "all"]
+    ports:
+      - "127.0.0.1:8042:8042"
+      - "127.0.0.1:4242:4242"
+    environment:
+      ORTHANC__NAME: "LOCAL_SANDBOX_ORTHANC"
+      ORTHANC__DICOM_WEB__ENABLE: "true"
+      ORTHANC__DICOM_WEB__ROOT: "/dicom-web/"
+      ORTHANC__AUTHENTICATION_ENABLED: "false"
+
+  ohif:
+    image: ohif/app:v3.9.2
+    profiles: ["imaging", "all"]
+    depends_on:
+      - orthanc
+    ports:
+      - "127.0.0.1:3005:80"
+
+  snowstorm-es:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.15.3
+    profiles: ["terminology", "all"]
+    environment:
+      discovery.type: "single-node"
+      xpack.security.enabled: "false"
+      ES_JAVA_OPTS: "-Xms1g -Xmx1g"
+
+  snowstorm:
+    image: snomedinternational/snowstorm:10.7.0
+    profiles: ["terminology", "all"]
+    depends_on:
+      - snowstorm-es
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      ELASTICSEARCH_URLS: "http://snowstorm-es:9200"
+
+  open-integration-engine:
+    image: openintegrationengine/engine:latest
+    profiles: ["oie", "all"]
+    ports:
+      - "127.0.0.1:8443:8443"
+      - "127.0.0.1:6661:6661"
