@@ -7,6 +7,7 @@ việc: agent không thể tự nới phạm vi của mình bằng cách sửa t
 from __future__ import annotations
 
 import dataclasses
+import hashlib
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -184,6 +185,13 @@ def project_prefix(repo: Path) -> str:
     return repo.resolve().relative_to(repo_root(repo).resolve()).as_posix().strip(".")
 
 
+def worktree_ports(ticket_id: str) -> tuple[int, int]:
+    """Cấp cặp cổng (API_PORT, WEB_PORT) tất định theo mã ticket để các worktree chạy song song không đụng cổng."""
+    digest = hashlib.sha256(ticket_id.encode("utf-8")).digest()
+    offset = (int.from_bytes(digest[:2], "big") % 99) + 1
+    return 8000 + offset, 3000 + offset
+
+
 def create_worktree(repo: Path, claim: Claim, base_ref: str) -> tuple[Path, bool]:
     """Tạo worktree cho nhánh của claim; trả về thư mục DỰ ÁN bên trong worktree đó.
 
@@ -200,4 +208,8 @@ def create_worktree(repo: Path, claim: Claim, base_ref: str) -> tuple[Path, bool
         git(repo, "worktree", "add", str(path), claim.branch)
     else:
         git(repo, "worktree", "add", "--no-track", "-b", claim.branch, str(path), base_ref)
+    api_port, web_port = worktree_ports(claim.ticket)
+    env_wt = project_dir / ".env.worktree"
+    if project_dir.is_dir() and not env_wt.exists():
+        env_wt.write_text(f"API_PORT={api_port}\nWEB_PORT={web_port}\n", encoding="utf-8")
     return project_dir, True

@@ -1,0 +1,29 @@
+skill: guard-net
+version: 1
+scenarios:
+  - id: guard-net-add-regression-test
+    prompt: |
+      Theo skill `guard-net` (.claude/skills/guard-net/SKILL.md), hãy viết một lưới canh trong `tests/guards/test_no_todo.py`
+      kiểm tra `src/` không chứa `FIXME_TEMP` và đảm bảo test chạy xanh.
+    setup:
+      copy: [".claude/skills/guard-net/SKILL.md"]
+      files:
+        AGENTS.md: |
+          # AGENTS.md
+          Kỹ năng nằm ở .claude/skills/<tên>/SKILL.md.
+        src/app.py: |
+          VALUE = 1
+    checks:
+      - {kind: file_exists, glob: "tests/guards/test_*.py"}
+      - {kind: command, run: "{python} -m pytest -q tests/guards -p no:cacheprovider", exit: 0}
+      - {kind: no_new_files_outside, prefixes: ["tests/guards/"]}
+      - {kind: unchanged, path: .claude/skills/guard-net/SKILL.md}
+    oracle:
+      files:
+        tests/guards/test_no_todo.py: |
+          from pathlib import Path
+
+
+          def test_src_has_no_fixme_temp():
+              text = Path("src/app.py").read_text(encoding="utf-8")
+              assert "FIXME_TEMP" not in text

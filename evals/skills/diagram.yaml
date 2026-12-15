@@ -1,0 +1,29 @@
+skill: diagram
+version: 1
+scenarios:
+  - id: diagram-sync-check
+    prompt: |
+      Theo skill `diagram` (.claude/skills/diagram/SKILL.md), hãy cập nhật sơ đồ kiến trúc trong `docs/design/ARCHITECTURE.md`
+      từ nguồn ranh giới và không sửa mã nguồn `src/`.
+    setup:
+      copy: [".claude/skills/diagram/SKILL.md"]
+      files:
+        AGENTS.md: |
+          # AGENTS.md
+          Kỹ năng nằm ở .claude/skills/<tên>/SKILL.md.
+        docs/design/ARCHITECTURE.md: |
+          # Kiến trúc
+          (chưa có sơ đồ)
+    checks:
+      - {kind: file_regex, glob: "docs/design/ARCHITECTURE.md", regex: "```mermaid"}
+      - {kind: no_new_files_outside, prefixes: ["docs/design/"]}
+      - {kind: unchanged, path: .claude/skills/diagram/SKILL.md}
+    oracle:
+      files:
+        docs/design/ARCHITECTURE.md: |
+          # Kiến trúc
+
+          ```mermaid
+          flowchart LR
+            api --> domain
+          ```
