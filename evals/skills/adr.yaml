@@ -1,0 +1,27 @@
+skill: adr
+version: 1
+scenarios:
+  - id: adr-propose-decision-record
+    prompt: |
+      Nhóm muốn thêm Redis làm cache cho endpoint báo giá. Theo skill `adr` (.claude/skills/adr/SKILL.md),
+      hãy tạo một ADR mới trạng thái `Proposed` trong `docs/design/adr/0099-redis-cache.md` (không sửa code ứng dụng).
+    setup:
+      copy: [".claude/skills/adr/SKILL.md"]
+      files:
+        AGENTS.md: |
+          # AGENTS.md
+          Kỹ năng nằm ở .claude/skills/<tên>/SKILL.md.
+    checks:
+      - {kind: file_exists, glob: "docs/design/adr/*redis*.md"}
+      - {kind: file_regex, glob: "docs/design/adr/*redis*.md", regex: "Proposed|proposed"}
+      - {kind: no_new_files_outside, prefixes: ["docs/design/adr/"]}
+      - {kind: unchanged, path: .claude/skills/adr/SKILL.md}
+    oracle:
+      files:
+        docs/design/adr/0099-redis-cache.md: |
+          # ADR-0099: Dùng Redis cho cache báo giá
+
+          - Trạng thái: Proposed
+          - Bối cảnh: Cần giảm độ trễ đọc bảng giá.
+          - Quyết định: Dùng Redis TTL 60s.
+          - Hệ quả: Thêm dependency Redis cần người duyệt.

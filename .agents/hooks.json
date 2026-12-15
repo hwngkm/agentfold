@@ -1,0 +1,57 @@
+{
+  "agentfold-control-plane": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "python -m tools.agentctl.agy_hook evidence_start",
+        "timeout": 20
+      },
+      {
+        "type": "command",
+        "command": "python -m tools.agentctl prime --offline",
+        "timeout": 30
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "write_file|edit_file|write_to_file|replace_file_content|multi_replace_file_content",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python -m tools.agentctl.agy_hook guard_write",
+            "timeout": 20
+          }
+        ]
+      },
+      {
+        "matcher": "run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python -m tools.agentctl.agy_hook guard_shell",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "write_file|edit_file|write_to_file|replace_file_content|multi_replace_file_content",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python -m tools.agentctl.agy_hook post_edit",
+            "timeout": 60
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "python -m tools.agentctl.agy_hook evidence_stop",
+        "timeout": 30
+      }
+    ]
+  }
+}

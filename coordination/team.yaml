@@ -57,7 +57,7 @@ agents:
     rank: specialist
     on_behalf_of: R1
     reports_to: claude-code
-    strengths: [thiết kế UI/UX, prototype, luồng màn hình, giao diện web]
+    strengths: [thiết kế UI/UX, prototype, luồng màn hình, giao diện web, nghiên cứu, tài liệu, phân tích dữ liệu]
     wake: "gõ vào khung agent Antigravity: Chạy `python -m tools.agentctl prime --as antigravity` rồi làm theo hộp thư."
   claude:
     tool: other
@@ -73,11 +73,11 @@ routes:
   coordination: {primary: claude-code, backup: claude, review: human}
   planning: {primary: claude-code, backup: claude, review: human}
   backend: {primary: codex, backup: claude, review: claude-code}
-  data: {primary: codex, backup: claude, review: claude-code}
-  research: {primary: codex, backup: claude, review: claude-code}
+  data: {primary: codex, backup: antigravity, review: claude-code}
+  research: {primary: codex, backup: antigravity, review: claude-code}
   ui-design: {primary: antigravity, backup: claude, review: claude-code}
   prototype: {primary: antigravity, backup: codex, review: claude-code}
   frontend: {primary: codex, backup: antigravity, review: claude-code}
-  docs: {primary: claude, backup: claude-code, review: codex}
+  docs: {primary: claude, backup: antigravity, review: codex}
   review: {primary: claude-code, backup: codex}
   release: {primary: claude-code, backup: claude, review: human}

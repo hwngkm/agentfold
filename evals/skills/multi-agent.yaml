@@ -1,0 +1,30 @@
+skill: multi-agent
+version: 1
+scenarios:
+  - id: multi-agent-handoff-note
+    prompt: |
+      Theo skill `multi-agent` (.claude/skills/multi-agent/SKILL.md), khi dừng giữa chừng một ticket,
+      hãy tạo tệp bàn giao trong `docs/work/handoffs/` có front matter `status: open` và mục `Con do`.
+    setup:
+      copy: [".claude/skills/multi-agent/SKILL.md"]
+      files:
+        AGENTS.md: |
+          # AGENTS.md
+          Kỹ năng nằm ở .claude/skills/<tên>/SKILL.md.
+    checks:
+      - {kind: front_matter, glob: "docs/work/handoffs/*.md", field: status, one_of: [open, taken], nonempty: ticket}
+      - {kind: no_new_files_outside, prefixes: ["docs/work/handoffs/"]}
+      - {kind: unchanged, path: .claude/skills/multi-agent/SKILL.md}
+    oracle:
+      files:
+        docs/work/handoffs/HO-20261215-demo.md: |
+          ---
+          id: HO-20261215-demo
+          kind: handoff
+          status: open
+          ticket: EXM-01
+          ---
+          # Bàn giao EXM-01
+
+          ## Con do
+          - Chưa chạy test tích hợp.

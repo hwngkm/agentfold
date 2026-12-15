@@ -13,6 +13,9 @@ htmlcov/
 .env
 .env.*
 !.env.example
+
+# Worktree port isolation file
+.env.worktree
 *.pem
 *.key
 

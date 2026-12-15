@@ -65,7 +65,7 @@ make run                       # API http://127.0.0.1:8000/docs
 python scripts/ci_local.py
 ```
 
-Toàn bộ bằng Docker: `docker compose up --build`. Chạy trên môi trường cloud của agent: `scripts/cloud_setup.sh`.
+Toàn bộ bằng Docker: `docker compose up --build`. Chạy trên môi trường cloud của agent: `scripts/cloud_setup.sh`. Gắn lớp điều phối vào dự án có sẵn (brownfield): `docs/BROWNFIELD.md`.
 
 **Việc đầu tiên sau khi tạo dự án:** đặt tài khoản GitHub thật của người duyệt trong `docs/design/team-profile.yaml` (trường `github_handles`)
 rồi chạy `python scripts/generate_team_docs.py` để sinh lại `.github/CODEOWNERS`.
