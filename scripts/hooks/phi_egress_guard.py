@@ -1,0 +1,572 @@
+#!/usr/bin/env python3
+"""Zero-PHI & Cross-Border Egress Guard cho agentfold.
+
+Kien truc 3 tang dung chung mot loi ham thuan (pure-stdlib):
+1. PreToolUse hook (Claude Code / Codex / Antigravity): canh bao som, fail-open (exit 0),
+   chan bang ma thoat 2 kem ly do ra stderr. Ho tro AGENTCTL_HOOKS=off.
+2. Git pre-commit (`--staged`): quet cac tep da stage, tra ve ma 1 neu vi pham.
+3. CI hard gate (`tests/guards/healthcare/test_phi_egress.py` hoac `--scan-repo`):
+   chot chan cung trong CI.
+
+Luu y phap ly: cac tham chieu Luat 91/2025/QH15 (Dieu 2, Dieu 20 [CAN-KIEM-CHUNG]),
+ND 356/2025/ND-CP, TT 13/2025/TT-BYT va DICOM PS3.15 Annex E [CAN-KIEM-CHUNG].
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import struct
+import subprocess
+import sys
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+VALID_COMPLIANCE_PROFILES = (
+    "none",
+    "academic-repro",
+    "vn-pdpl-2025",
+    "healthcare-samd-intl",
+)
+
+STRICT_EGRESS_PROFILES = ("vn-pdpl-2025", "healthcare-samd-intl")
+
+ALLOW_LINE_MARKER = "phi-guard: allow-fixture"
+ALLOW_FILE_MARKER = "phi-guard: allow-fixture-file"
+
+# 1. Dinh danh ca nhan y te Viet Nam (yeu cau ngu canh de giam bao dong gia)
+CCCD_CONTEXT_RE = re.compile(
+    r"(?i)(?:cccd|cmnd|so[_\s-]*dinh[_\s-]*danh|citizen[_\s-]*id|national[_\s-]*id|can[_\s-]*cuoc|id_number)"
+    r"[^\n0-9]{0,20}(?P<val>0(?:0[1-9]|[1-8][0-9]|9[0-6])[0-9]{9})\b"
+)
+
+BHYT_15_RE = re.compile(
+    r"\b(?P<val>(?:DN|HX|CH|NN|TK|HC|XK|CA|HT|TB|NO|CT|XB|TN|CS|QN|CY|XN|MS|CC|CK|CB|KC|HD|TE|BT|HN|DT|DK|XD|TS|TC|TQ|TA|TY|HG|LS|PV|CN|HS|SV|GB|GD|TV|TD|TU)"
+    r"[1-5](?:0[1-9]|[1-9][0-9])[0-9]{10})\b"
+)
+
+BHYT_10_CONTEXT_RE = re.compile(
+    r"(?i)(?:bhyt|ma[_\s-]*the|insurance[_\s-]*id|so[_\s-]*bhxh|social[_\s-]*insurance)"
+    r"[^\n0-9]{0,20}(?P<val>[0-9]{10})\b"
+)
+
+CLINICAL_PHONE_RE = re.compile(
+    r"(?i)(?:benh[_\s-]*nhan|patient|ho[_\s-]*ten|sdt|dien[_\s-]*thoai|phone|telecom)"
+    r"[^\n0-9+]{0,25}(?P<val>(?:\+84|0)(?:3|5|7|8|9)[0-9]{8})\b"
+)
+
+MRN_CONTEXT_RE = re.compile(
+    r"(?i)(?:ma[_\s-]*benh[_\s-]*nhan|so[_\s-]*vao[_\s-]*vien|so[_\s-]*luu[_\s-]*tru|medical[_\s-]*record|mrn)"
+    r"[^\nA-Za-z0-9]{0,15}(?P<val>(?:BN|MRN|HSBA)?[-_]?[0-9]{6,12})\b"
+)
+
+# 2. Endpoint LLM cloud ngoai lanh tho (dung bare host de khong tu bat chinh tep nay)
+EXTERNAL_LLM_HOSTS = (
+    "api.openai.com",
+    "api.anthropic.com",
+    "generativelanguage.googleapis.com",
+    "openrouter.ai",
+    "api.groq.com",
+    "api.together.xyz",
+    "api.mistral.ai",
+    "api.deepseek.com",
+    "api.cohere.com",
+)
+
+EXTERNAL_LLM_URL_RE = re.compile(
+    r"https?://(?P<host>" + "|".join(re.escape(h) for h in EXTERNAL_LLM_HOSTS) + r")\b",
+    re.IGNORECASE,
+)
+
+SHELL_DATA_EGRESS_RE = re.compile(
+    r"(?i)(?:curl|wget|http|python|python3|scp|rsync|aws\s+s3|gsutil)"
+    r".*(?:-d\s|--data|-F\s|--upload-file|--form|\.dcm\b|\.nii(?:\.gz)?\b|\.edf\b|patient|benh_an|hsba|ehr|fhir)"
+)
+
+SKIP_DIRS = {
+    ".git",
+    ".venv",
+    "venv",
+    "__pycache__",
+    ".pytest_cache",
+    ".mypy_cache",
+    ".ruff_cache",
+    "node_modules",
+    "dist",
+    "build",
+}
+
+RAW_CLINICAL_BINARY_SUFFIXES = (".nii", ".nii.gz", ".edf")
+TEXT_EGRESS_SCAN_SUFFIXES = (
+    ".py",
+    ".ts",
+    ".tsx",
+    ".js",
+    ".jsx",
+    ".go",
+    ".rs",
+    ".r",
+    ".yaml",
+    ".yml",
+    ".json",
+    ".toml",
+    ".env",
+    ".sh",
+    ".cmd",
+    ".ps1",
+    ".ini",
+    ".cfg",
+)
+
+
+@dataclass(frozen=True)
+class PhiFinding:
+    rule_id: str
+    path: str
+    line: int
+    message: str
+
+    def format_line(self) -> str:
+        loc = f"{self.path}:{self.line}" if self.line > 0 else self.path
+        return f"[{self.rule_id}] {loc} - {self.message}"
+
+
+def parse_compliance_profile_text(text: str) -> str:
+    """Doc truong compliance_profile tu noi dung YAML ma khong can PyYAML."""
+    for raw_line in text.splitlines():
+        clean = raw_line.split("#", 1)[0].strip()
+        if not clean:
+            continue
+        match = re.match(
+            r"^compliance_profile\s*:\s*[\"']?([A-Za-z0-9_-]+)[\"']?\s*$",
+            clean,
+        )
+        if match:
+            value = match.group(1).strip()
+            return value if value in VALID_COMPLIANCE_PROFILES else "none"
+    return "none"
+
+
+def load_compliance_profile(repo_root: Path | None = None) -> str:
+    """Doc compliance_profile tu docs/design/project-profile.yaml (mac dinh: none)."""
+    root = repo_root or Path.cwd()
+    profile_path = root / "docs" / "design" / "project-profile.yaml"
+    if not profile_path.is_file():
+        return "none"
+    try:
+        return parse_compliance_profile_text(profile_path.read_text(encoding="utf-8"))
+    except OSError:
+        return "none"
+
+
+def _mask_value(val: str) -> str:
+    if len(val) <= 4:
+        return "****"
+    return f"{val[:2]}***{val[-2:]}"
+
+
+def scan_text(
+    text: str,
+    path_hint: str = "<stdin>",
+    compliance_profile: str = "none",
+    check_external_llm: bool | None = None,
+) -> list[PhiFinding]:
+    """Ham thuan quet noi dung van ban tim PHI Viet Nam va egress LLM ngoai lanh tho."""
+    findings: list[PhiFinding] = []
+    if not text:
+        return findings
+
+    if ALLOW_FILE_MARKER in text[:4096]:
+        return findings
+
+    enforce_llm_egress = (
+        check_external_llm if check_external_llm is not None else (compliance_profile in STRICT_EGRESS_PROFILES)
+    )
+
+    lower_path = path_hint.replace("\\", "/").lower()
+    is_code_or_config = lower_path == "<stdin>" or lower_path.endswith(TEXT_EGRESS_SCAN_SUFFIXES)
+
+    for line_no, line in enumerate(text.splitlines(), start=1):
+        if ALLOW_LINE_MARKER in line:
+            continue
+
+        for match in CCCD_CONTEXT_RE.finditer(line):
+            findings.append(
+                PhiFinding(
+                    rule_id="PHI_VN_CCCD",
+                    path=path_hint,
+                    line=line_no,
+                    message=f"Phat hien so CCCD 12 chu so ({_mask_value(match.group('val'))}) trong ngu canh dinh danh.",
+                )
+            )
+
+        for match in BHYT_15_RE.finditer(line):
+            findings.append(
+                PhiFinding(
+                    rule_id="PHI_VN_BHYT_15",
+                    path=path_hint,
+                    line=line_no,
+                    message=f"Phat hien ma the BHYT 15 ky tu ({_mask_value(match.group('val'))}).",
+                )
+            )
+
+        for match in BHYT_10_CONTEXT_RE.finditer(line):
+            findings.append(
+                PhiFinding(
+                    rule_id="PHI_VN_BHYT_10",
+                    path=path_hint,
+                    line=line_no,
+                    message=f"Phat hien ma BHYT/BHXH 10 chu so ({_mask_value(match.group('val'))}).",
+                )
+            )
+
+        for match in CLINICAL_PHONE_RE.finditer(line):
+            findings.append(
+                PhiFinding(
+                    rule_id="PHI_PATIENT_PHONE",
+                    path=path_hint,
+                    line=line_no,
+                    message=f"Phat hien so dien thoai trong ngu canh benh nhan ({_mask_value(match.group('val'))}).",
+                )
+            )
+
+        for match in MRN_CONTEXT_RE.finditer(line):
+            findings.append(
+                PhiFinding(
+                    rule_id="PHI_PATIENT_MRN",
+                    path=path_hint,
+                    line=line_no,
+                    message=f"Phat hien ma ho so benh an / MRN ({_mask_value(match.group('val'))}).",
+                )
+            )
+
+        if enforce_llm_egress and is_code_or_config:
+            for match in EXTERNAL_LLM_URL_RE.finditer(line):
+                findings.append(
+                    PhiFinding(
+                        rule_id="PDPL_EXTERNAL_LLM_EGRESS",
+                        path=path_hint,
+                        line=line_no,
+                        message=(
+                            f"Cau hinh tro toi cloud LLM ngoai lanh tho ({match.group('host')}) "
+                            f"khi compliance_profile='{compliance_profile}'. "
+                            "Can dinh tuyen qua endpoint noi bo (SGLang/vLLM) hoac gan co mien tru cho du lieu da khu nhan dang."
+                        ),
+                    )
+                )
+
+    return findings
+
+
+def _find_dicom_tag_ascii(buf: bytes, group: int, elem: int) -> str | None:
+    """Doc gia tri ASCII cua mot the DICOM co ban (Explicit hoac Implicit VR Little Endian)."""
+    tag_le = struct.pack("<HH", group, elem)
+    idx = buf.find(tag_le, 132)
+    if idx == -1 or idx + 8 > len(buf):
+        return None
+    vr = buf[idx + 4 : idx + 6]
+    if vr in (b"CS", b"LO", b"SH", b"PN", b"UI", b"DA", b"AE"):
+        length = struct.unpack("<H", buf[idx + 6 : idx + 8])[0]
+        if length <= 128 and idx + 8 + length <= len(buf):
+            return buf[idx + 8 : idx + 8 + length].decode("ascii", errors="ignore").strip().upper()
+    length = struct.unpack("<I", buf[idx + 4 : idx + 8])[0]
+    if 0 < length <= 128 and idx + 8 + length <= len(buf):
+        return buf[idx + 8 : idx + 8 + length].decode("ascii", errors="ignore").strip().upper()
+    return None
+
+
+def scan_dicom_bytes(data: bytes, path_hint: str = "<dicom>") -> list[PhiFinding]:
+    """Kiem tra nhanh header DICOM Part 10 bang stdlib thuan (khong can pydicom).
+
+    Kiem tra 2 co bat buoc theo DICOM PS3.15 Annex E [CAN-KIEM-CHUNG]:
+    - (0012,0062) Patient Identity Removed == 'YES'
+    - (0028,0301) Burned In Annotation == 'NO'
+    """
+    findings: list[PhiFinding] = []
+    if len(data) < 132 or data[128:132] != b"DICM":
+        return findings
+
+    pid_removed = _find_dicom_tag_ascii(data, 0x0012, 0x0062)
+    burned_in = _find_dicom_tag_ascii(data, 0x0028, 0x0301)
+
+    if pid_removed != "YES":
+        findings.append(
+            PhiFinding(
+                rule_id="PHI_DICOM_IDENTITY_NOT_REMOVED",
+                path=path_hint,
+                line=0,
+                message="Tep DICOM thieu co (0012,0062) Patient Identity Removed = YES.",
+            )
+        )
+
+    if burned_in != "NO":
+        findings.append(
+            PhiFinding(
+                rule_id="PHI_DICOM_BURNED_IN_NOT_CLEANED",
+                path=path_hint,
+                line=0,
+                message="Tep DICOM thieu co (0028,0301) Burned In Annotation = NO (chua xac nhan xoa chu dot pixel).",
+            )
+        )
+
+    return findings
+
+
+def scan_file(
+    file_path: Path,
+    compliance_profile: str = "none",
+    repo_root: Path | None = None,
+) -> list[PhiFinding]:
+    """Quet mot tep tren o dia (ho tro ca tep van ban, DICOM va tep nhi phan y te tho)."""
+    if not file_path.is_file():
+        return []
+
+    rel = str(file_path)
+    if repo_root is not None:
+        try:
+            rel = file_path.resolve().relative_to(repo_root.resolve()).as_posix()
+        except ValueError:
+            rel = file_path.as_posix()
+
+    lower_rel = rel.lower()
+
+    if compliance_profile in STRICT_EGRESS_PROFILES and lower_rel.endswith(RAW_CLINICAL_BINARY_SUFFIXES):
+        sidecar = Path(str(file_path) + ".deid.json")
+        if not sidecar.is_file():
+            return [
+                PhiFinding(
+                    rule_id="PHI_RAW_CLINICAL_BINARY_IN_REPO",
+                    path=rel,
+                    line=0,
+                    message=(
+                        "Tep nhi phan lam sang (.nii/.nii.gz/.edf) trong kho khong co sidecar "
+                        "`.deid.json` xac nhan da khu nhan dang va nen luu ngoai git (DVC/lakeFS/PACS)."
+                    ),
+                )
+            ]
+        return []
+
+    try:
+        raw = file_path.read_bytes()
+    except OSError:
+        return []
+
+    if len(raw) >= 132 and raw[128:132] == b"DICM":
+        return scan_dicom_bytes(raw[:262144], path_hint=rel)
+
+    if lower_rel.endswith((".dcm", ".dicom")):
+        return [
+            PhiFinding(
+                rule_id="PHI_DICOM_UNVERIFIED_HEADER",
+                path=rel,
+                line=0,
+                message="Tep .dcm/.dicom khong co preamble DICOM Part 10 hop le de xac minh khu nhan dang.",
+            )
+        ]
+
+    if b"\x00" in raw[:4096]:
+        return []
+
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        return []
+
+    return scan_text(text, path_hint=rel, compliance_profile=compliance_profile)
+
+
+def scan_shell_command(command: str, compliance_profile: str = "none") -> list[PhiFinding]:
+    """Kiem tra lenh shell trong PreToolUse de chan day du lieu y te ra cloud LLM."""
+    findings: list[PhiFinding] = []
+    if not command:
+        return findings
+
+    findings.extend(
+        scan_text(
+            command,
+            path_hint="<shell>",
+            compliance_profile=compliance_profile,
+            check_external_llm=False,
+        )
+    )
+
+    if compliance_profile in STRICT_EGRESS_PROFILES:
+        lower_cmd = command.lower()
+        matched_hosts = [h for h in EXTERNAL_LLM_HOSTS if h in lower_cmd]
+        if matched_hosts and SHELL_DATA_EGRESS_RE.search(command):
+            findings.append(
+                PhiFinding(
+                    rule_id="PDPL_SHELL_EXTERNAL_EGRESS",
+                    path="<shell>",
+                    line=1,
+                    message=(
+                        f"Chan lenh shell co nguy co day tai nguyen y te toi {matched_hosts[0]} "
+                        f"duoi ho so compliance_profile='{compliance_profile}'."
+                    ),
+                )
+            )
+    return findings
+
+
+def iter_repo_files(repo_root: Path) -> Iterable[Path]:
+    """Duyet tep trong kho, bo qua thu muc ky thuat (.git, .venv, node_modules...)."""
+    for root, dirs, files in os.walk(repo_root):
+        dirs[:] = [d for d in dirs if d not in SKIP_DIRS]
+        base = Path(root)
+        for name in files:
+            yield base / name
+
+
+def scan_paths(
+    paths: Sequence[Path],
+    compliance_profile: str = "none",
+    repo_root: Path | None = None,
+) -> list[PhiFinding]:
+    all_findings: list[PhiFinding] = []
+    for path in paths:
+        if path.is_file():
+            all_findings.extend(scan_file(path, compliance_profile=compliance_profile, repo_root=repo_root))
+    return all_findings
+
+
+def get_staged_files(repo_root: Path) -> list[Path]:
+    """Lay danh sach tep dang stage trong git (Added, Copied, Modified)."""
+    proc = subprocess.run(
+        ["git", "diff", "--cached", "--name-only", "--diff-filter=ACM"],
+        cwd=str(repo_root),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if proc.returncode != 0:
+        return []
+    result: list[Path] = []
+    for line in proc.stdout.splitlines():
+        rel = line.strip()
+        if rel:
+            candidate = repo_root / rel
+            if candidate.is_file():
+                result.append(candidate)
+    return result
+
+
+def extract_hook_payload(raw_stdin: str) -> tuple[str, dict[str, Any]]:
+    """Ho tro payload Claude Code/Codex (tool_input), Antigravity (toolInput) va agy_hook."""
+    try:
+        data = json.loads(raw_stdin)
+    except (json.JSONDecodeError, UnicodeDecodeError, TypeError):
+        return "", {}
+    if not isinstance(data, dict):
+        return "", {}
+    tool_call = data.get("toolCall")
+    tc_name = tool_call.get("name") if isinstance(tool_call, dict) else ""
+    tool_name = str(data.get("tool_name") or data.get("toolName") or tc_name or "")
+    tool_input = data.get("tool_input")
+    if not isinstance(tool_input, dict):
+        tool_input = data.get("toolInput")
+    if not isinstance(tool_input, dict) and isinstance(tool_call, dict):
+        tool_input = tool_call.get("args")
+    if not isinstance(tool_input, dict):
+        tool_input = {}
+    return tool_name, tool_input
+
+
+def run_pretooluse_hook(raw_stdin: str, repo_root: Path | None = None) -> int:
+    """Thuc thi che do hook fail-open (exit 0 khi loi moi truong, exit 2 khi chan)."""
+    if os.environ.get("AGENTCTL_HOOKS", "").strip().lower() == "off":
+        return 0
+    if not raw_stdin.strip():
+        return 0
+
+    _, tool_input = extract_hook_payload(raw_stdin)
+    if not tool_input:
+        return 0
+
+    root = repo_root or Path.cwd()
+    profile = load_compliance_profile(root)
+    findings: list[PhiFinding] = []
+
+    cmd = tool_input.get("command") or tool_input.get("CommandLine") or tool_input.get("cmd")
+    if isinstance(cmd, str) and cmd.strip():
+        findings.extend(scan_shell_command(cmd, compliance_profile=profile))
+
+    path_hint = str(
+        tool_input.get("file_path")
+        or tool_input.get("TargetFile")
+        or tool_input.get("Path")
+        or tool_input.get("path")
+        or "<tool_input>"
+    )
+    text_candidates: list[str] = []
+    for key in ("content", "Content", "CodeContent", "new_string", "ReplacementContent", "Replacement", "text"):
+        val = tool_input.get(key)
+        if isinstance(val, str) and val:
+            text_candidates.append(val)
+
+    for list_key in ("edits", "Edits", "ReplacementChunks"):
+        items = tool_input.get(list_key)
+        if isinstance(items, list):
+            for item in items:
+                if isinstance(item, dict):
+                    for subkey in ("new_string", "ReplacementContent", "Replacement", "content", "Content"):
+                        subval = item.get(subkey)
+                        if isinstance(subval, str) and subval:
+                            text_candidates.append(subval)
+
+    for chunk in text_candidates:
+        findings.extend(scan_text(chunk, path_hint=path_hint, compliance_profile=profile))
+
+    if findings:
+        sys.stderr.write("phi_egress_guard: chan thao tac do phat hien nguy co ro ri PHI/du lieu y te.\n")
+        for item in findings[:10]:
+            sys.stderr.write(f"  - {item.format_line()}\n")
+        if len(findings) > 10:
+            sys.stderr.write(f"  - ... va {len(findings) - 10} phat hien khac.\n")
+        sys.stderr.write("Neu day la du lieu gia lap kiem thu, hay gan chu thich `# phi-guard: allow-fixture`.\n")
+        return 2
+
+    return 0
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Zero-PHI & Cross-Border Egress Guard")
+    parser.add_argument("--hook", action="store_true", help="Chay che do PreToolUse hook (doc stdin).")
+    parser.add_argument("--staged", action="store_true", help="Quet cac tep da stage trong git pre-commit.")
+    parser.add_argument("--scan-repo", action="store_true", help="Quet toan bo kho (che do CI).")
+    parser.add_argument("--profile", default=None, help="Ghi de compliance_profile khi kiem thu.")
+    parser.add_argument("--root", default=".", help="Thu muc goc kho luu tru.")
+    parser.add_argument("files", nargs="*", help="Danh sach tep can quet thu cong.")
+    args = parser.parse_args(argv)
+
+    root = Path(args.root).resolve()
+
+    if args.hook or (not args.staged and not args.scan_repo and not args.files):
+        try:
+            raw = sys.stdin.read()
+        except (OSError, UnicodeDecodeError):
+            return 0
+        return run_pretooluse_hook(raw, repo_root=root)
+
+    profile = args.profile or load_compliance_profile(root)
+    if args.staged:
+        targets = get_staged_files(root)
+    elif args.scan_repo:
+        targets = list(iter_repo_files(root))
+    else:
+        targets = [Path(f) for f in args.files]
+
+    findings = scan_paths(targets, compliance_profile=profile, repo_root=root)
+    if findings:
+        sys.stderr.write(f"phi_egress_guard: phat hien {len(findings)} vi pham (profile={profile}):\n")
+        for item in findings:
+            sys.stderr.write(f"  - {item.format_line()}\n")
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

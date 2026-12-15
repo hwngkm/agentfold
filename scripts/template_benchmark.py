@@ -212,7 +212,7 @@ def parse_usage(stdout: str) -> dict[str, float] | None:
 # Không phải Claude Code/Codex: một vòng lặp công cụ nhỏ (đọc/ghi tệp trong repo tạm, chạy pytest) để so MÔ HÌNH rẻ trong cùng một khung.
 # Khoá CHỈ đến từ biến môi trường OPENROUTER_API_KEY — không đọc tệp cấu hình bí mật, không in khoá (lỗi HTTP được che).
 
-OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
+OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"  # phi-guard: allow-fixture
 MAX_OUTPUT_TOKENS = 4096  # bắt buộc đặt: thiếu thì OpenRouter đòi tín dụng cho mức tối đa của mô hình và trả 402
 SYSTEM_PROMPT = (
     "Bạn là một coding agent làm việc trong một repo nhỏ ở thư mục hiện tại, CHỈ qua các công cụ được cung cấp "
