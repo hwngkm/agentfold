@@ -53,3 +53,9 @@ Thiếu dữ liệu, xung đột quy tắc, độ tin cậy thấp: thu hẹp d�
 - [ ] Không đường vòng qua trạng thái duyệt.
 - [ ] Lưới canh của bất biến miền xanh, và PR không nới lưới nào.
 - [ ] Chủ miền (R2) đã review.
+
+## R10.7 - Quy tac bo sung cho du an Y te va AI Lam sang
+
+Khi `docs/design/project-profile.yaml` dat `compliance_profile` khac `none`, doc them hai tai lieu quy tac chuyen nganh:
+- `docs/rules/11-healthcare-phi-pdpl.md` (Zero-PHI Egress, khu nhan dang kep DICOM, phan tang MCP).
+- `docs/rules/12-clinical-ai-safety.md` (hop cat tinh toan lam sang, truy vet FHIR, calibration, PCCP).

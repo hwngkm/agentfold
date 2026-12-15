@@ -14,14 +14,31 @@ _CMD_KEYS = ("CommandLine", "command")
 _TARGETS: dict[str, tuple[str, ...]] = {
     "guard_write": ("scripts/hooks/guard_write.py",),
     "guard_shell": ("scripts/hooks/guard_shell.py",),
+    "guard_phi_egress": ("scripts/hooks/phi_egress_guard.py", "--hook"),
+    "guard_calc_sandbox": ("scripts/hooks/calc_sandbox_guard.py", "--hook"),
+    "guard_fhir_grounding": ("scripts/hooks/fhir_grounding_gate.py", "--hook"),
     "post_edit": ("scripts/hooks/post_edit.py",),
     "evidence_start": ("scripts/hooks/evidence_gate.py", "start"),
     "evidence_stop": ("scripts/hooks/evidence_gate.py", "stop"),
 }
+_CONTENT_KEYS = (
+    "Content",
+    "CodeContent",
+    "content",
+    "ReplacementContent",
+    "Replacement",
+    "new_string",
+    "ReplacementChunks",
+    "Edits",
+    "edits",
+    "resource",
+    "resourceType",
+    "Arguments",
+)
 
 
 def normalize_payload(raw_data: dict[str, Any]) -> dict[str, Any]:
-    """Chuyển `toolCall.args` của Antigravity thành `tool_input` chuẩn cho `guard_write`/`guard_shell`."""
+    """Chuyển `toolCall.args` của Antigravity thành `tool_input` chuẩn cho hook nội bộ."""
     tool_call = raw_data.get("toolCall")
     if not isinstance(tool_call, dict):
         return raw_data
@@ -37,6 +54,9 @@ def normalize_payload(raw_data: dict[str, Any]) -> dict[str, Any]:
         if isinstance(args.get(key), str):
             tool_input["command"] = args[key]
             break
+    for key in _CONTENT_KEYS:
+        if key in args:
+            tool_input[key] = args[key]
     return {"tool_input": tool_input}
 
 
@@ -53,7 +73,16 @@ def run_adapter(target: str, stdin_text: str) -> int:
         raw = json.loads(stdin_text or "{}")
     except ValueError:
         raw = {}
-    normalized = normalize_payload(raw if isinstance(raw, dict) else {})
+    raw_dict = raw if isinstance(raw, dict) else {}
+    normalized = normalize_payload(raw_dict)
+    tool_call = raw_dict.get("toolCall")
+    tool_name = (
+        (tool_call.get("name") if isinstance(tool_call, dict) else None)
+        or raw_dict.get("toolName")
+        or raw_dict.get("tool_name")
+    )
+    if isinstance(tool_name, str) and tool_name and "tool_name" not in normalized:
+        normalized = {**normalized, "tool_name": tool_name}
     script_path = ROOT / cmd_args[0]
     if not script_path.is_file():
         return _emit({"decision": "allow"} if target.startswith("guard_") else {})

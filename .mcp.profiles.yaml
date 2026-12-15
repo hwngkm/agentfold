@@ -1,0 +1,112 @@
+# .mcp.profiles.yaml
+# Bang chinh sach phan tang va danh muc bao mat cho cac may chu MCP.
+# Cau hinh runtime van nam tai `.mcp.json` do `scripts/packs.py --install` quan ly.
+# Tuyet doi khong luu API key hay token that trong tep nay; chi dung `${ENV_VAR}` neu can.
+
+version: 1
+
+profiles:
+  local-phi-safe:
+    description: "May chu MCP chay noi bo (localhost/VPC trong nuoc), duoc phep cham du lieu PHI."
+    allow_external_egress: false
+    allowed_hosts:
+      - "localhost"
+      - "127.0.0.1"
+      - "::1"
+      - "*.internal"
+      - "*.local"
+    require_deidentified_input: false
+
+  public-research-only:
+    description: "May chu tra cuu y van hoac thuat ngu cong khai. Cam tuyet doi gui du lieu PHI."
+    allow_external_egress: true
+    allowed_hosts:
+      - "*"
+    require_deidentified_input: true
+
+compliance_mapping:
+  none:
+    allowed_profiles:
+      - local-phi-safe
+      - public-research-only
+    allow_unclassified_servers: true
+    block_external_llm_egress: false
+
+  academic-repro:
+    allowed_profiles:
+      - local-phi-safe
+      - public-research-only
+    allow_unclassified_servers: true
+    block_external_llm_egress: false
+
+  vn-pdpl-2025:
+    # Tham chieu: Luat 91/2025/QH15 (Dieu 20 [CAN-KIEM-CHUNG]) va ND 356/2025/ND-CP
+    allowed_profiles:
+      - local-phi-safe
+      - public-research-only
+    allow_unclassified_servers: false
+    block_external_llm_egress: true
+    require_explicit_phi_boundary_ack: true
+
+  healthcare-samd-intl:
+    # Tham chieu: Luat 91/2025/QH15, HIPAA, IEC 81001-5-1, EU AI Act [CAN-KIEM-CHUNG]
+    allowed_profiles:
+      - local-phi-safe
+    allow_unclassified_servers: false
+    block_external_llm_egress: true
+    require_explicit_phi_boundary_ack: true
+
+server_catalog:
+  langcare-mcp-fhir:
+    profile: local-phi-safe
+    transport: stdio
+    phi_boundary: local-only
+    notes: "FHIR R4 CRUD (fhir_read, fhir_search, fhir_create, fhir_update) noi Medplum/HAPI noi bo."
+
+  secure-fhir-mcp:
+    profile: local-phi-safe
+    transport: stdio
+    phi_boundary: local-only
+    notes: "FHIR MCP co PHI masking, break-glass va audit log trong mang benh vien."
+
+  wso2-fhir-mcp:
+    profile: local-phi-safe
+    transport: stdio
+    phi_boundary: local-only
+    notes: "FHIR MCP xac thuc SMART-on-FHIR chay tren ha tang noi bo."
+
+  snowstorm-terminology-mcp:
+    profile: local-phi-safe
+    transport: stdio
+    phi_boundary: local-only
+    notes: "Sidecar Snowstorm cuc bo ho tro SNOMED CT ECL va ICD-10 VN."
+
+  orthanc-dicomweb-mcp:
+    profile: local-phi-safe
+    transport: stdio
+    phi_boundary: local-only
+    notes: "Cau noi DICOMweb cuc bo toi Orthanc/dcm4chee noi bo."
+
+  medcalc-python-sandbox:
+    profile: local-phi-safe
+    transport: stdio
+    phi_boundary: local-only
+    notes: "Hop cat Python khong ket noi mang de tinh thang diem va lieu lam sang."
+
+  pubmed-mcp:
+    profile: public-research-only
+    transport: http
+    phi_boundary: no-phi-input
+    notes: "Chi tim kiem y van cong khai. Cam gui ghi chu benh an hoac ma dinh danh."
+
+  evidencemd-mcp:
+    profile: public-research-only
+    transport: http
+    phi_boundary: no-phi-input
+    notes: "Tra cuu bang chung lam sang tong quat da khu nhan dang."
+
+  medical-terminologies-public:
+    profile: public-research-only
+    transport: stdio
+    phi_boundary: no-phi-input
+    notes: "Chuyen tiep truy van toi WHO/NLM API cong khai. Chi gui ma thuat ngu thuan tuy."

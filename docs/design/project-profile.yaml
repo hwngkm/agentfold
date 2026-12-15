@@ -15,3 +15,13 @@ project_type: unspecified # crud-web-app | api-service | llm-app | ai-product | 
 
 #: Pack đang bật. Skill lõi (packs/registry.yaml `core:`) luôn cài, không liệt kê ở đây.
 packs: []
+
+# Bo sung tuong thich nguoc cho Khoi B (mac dinh: none).
+# Cac gia tri hop le:
+# - none: du an phan mem thong thuong, chi giu kiem tra PHI co ban trong repo.
+# - academic-repro: nghien cuu AI/y sinh yeu cau tai lap va bao cao chuan khoa hoc.
+# - vn-pdpl-2025: xu ly du lieu y te tai Viet Nam theo Luat 91/2025/QH15,
+#   ND 356/2025/ND-CP [CAN-KIEM-CHUNG], bat buoc Zero-PHI Egress va phan tang MCP.
+# - healthcare-samd-intl: tieu chuan phan mem y te quoc te + VN (IEC 62304 / ISO 14971 /
+#   IEC 81001-5-1 / FDA PCCP / EU AI Act) [CAN-KIEM-CHUNG], chi cho phep MCP cuc bo.
+compliance_profile: none
