@@ -76,6 +76,14 @@ def _cmd_start(repo: Path, args: argparse.Namespace) -> int:
         print(f"ℹ️  {note}")
     print(f"✅ Đã claim `{claim.ticket}` cho {claim.on_behalf_of} tới {claim.lease_until}")
     print(f"   Worktree {'mới' if created else 'có sẵn'}: {path}  (nhánh `{claim.branch}`)")
+    env_wt = path / ".env.worktree"
+    if env_wt.is_file():
+        ports = dict(line.split("=", 1) for line in env_wt.read_text(encoding="utf-8").splitlines() if "=" in line)
+        if "API_PORT" in ports and "WEB_PORT" in ports:
+            print(
+                f"   Cổng riêng (.env.worktree): uvicorn src.api.main:app --port {ports['API_PORT']} | "
+                f"PORT={ports['WEB_PORT']} npm run dev"
+            )
     print("   Tiếp theo: cd vào worktree · đọc ticket + design_refs · viết test trước · `make check-fast`")
     return 0
 

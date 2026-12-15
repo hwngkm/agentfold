@@ -3,7 +3,7 @@
     "SessionStart": [
       {
         "type": "command",
-        "command": "python ../scripts/hooks/evidence_gate.py start",
+        "command": "python -m tools.agentctl.agy_hook evidence_start",
         "timeout": 20
       },
       {
@@ -18,7 +18,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python ../scripts/hooks/guard_write.py",
+            "command": "python -m tools.agentctl.agy_hook guard_write",
             "timeout": 20
           }
         ]
@@ -28,7 +28,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python ../scripts/hooks/guard_shell.py",
+            "command": "python -m tools.agentctl.agy_hook guard_shell",
             "timeout": 10
           }
         ]
@@ -40,7 +40,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python ../scripts/hooks/post_edit.py",
+            "command": "python -m tools.agentctl.agy_hook post_edit",
             "timeout": 60
           }
         ]
@@ -49,7 +49,7 @@
     "Stop": [
       {
         "type": "command",
-        "command": "python ../scripts/hooks/evidence_gate.py stop",
+        "command": "python -m tools.agentctl.agy_hook evidence_stop",
         "timeout": 30
       }
     ]

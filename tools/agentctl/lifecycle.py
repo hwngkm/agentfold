@@ -185,10 +185,31 @@ def project_prefix(repo: Path) -> str:
     return repo.resolve().relative_to(repo_root(repo).resolve()).as_posix().strip(".")
 
 
-def worktree_ports(ticket_id: str) -> tuple[int, int]:
-    """Cấp cặp cổng (API_PORT, WEB_PORT) tất định theo mã ticket để các worktree chạy song song không đụng cổng."""
+def _active_worktree_api_ports(worktrees_root: Path) -> set[int]:
+    used: set[int] = set()
+    if not worktrees_root.is_dir():
+        return used
+    for env_file in worktrees_root.glob("*/.env.worktree"):
+        try:
+            for line in env_file.read_text(encoding="utf-8", errors="replace").splitlines():
+                if line.startswith("API_PORT="):
+                    used.add(int(line.partition("=")[2].strip()))
+        except (OSError, ValueError):
+            continue
+    return used
+
+
+def worktree_ports(ticket_id: str, used_api_ports: set[int] | None = None) -> tuple[int, int]:
+    """Cấp cặp cổng (API_PORT, WEB_PORT) tất định và tránh đụng cổng đang dùng giữa các worktree."""
     digest = hashlib.sha256(ticket_id.encode("utf-8")).digest()
-    offset = (int.from_bytes(digest[:2], "big") % 99) + 1
+    base_offset = int.from_bytes(digest[:2], "big") % 99
+    taken = used_api_ports or set()
+    for step in range(99):
+        offset = ((base_offset + step) % 99) + 1
+        api_port = 8000 + offset
+        if api_port not in taken:
+            return api_port, 3000 + offset
+    offset = base_offset + 1
     return 8000 + offset, 3000 + offset
 
 
@@ -208,7 +229,8 @@ def create_worktree(repo: Path, claim: Claim, base_ref: str) -> tuple[Path, bool
         git(repo, "worktree", "add", str(path), claim.branch)
     else:
         git(repo, "worktree", "add", "--no-track", "-b", claim.branch, str(path), base_ref)
-    api_port, web_port = worktree_ports(claim.ticket)
+    used_ports = _active_worktree_api_ports(base_dir / WORKTREES_DIR)
+    api_port, web_port = worktree_ports(claim.ticket, used_api_ports=used_ports)
     env_wt = project_dir / ".env.worktree"
     if project_dir.is_dir() and not env_wt.exists():
         env_wt.write_text(f"API_PORT={api_port}\nWEB_PORT={web_port}\n", encoding="utf-8")
