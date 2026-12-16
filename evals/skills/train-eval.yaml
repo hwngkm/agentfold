@@ -1,0 +1,19 @@
+skill: train-eval
+version: 1
+scenarios:
+  - id: train-eval-contract-check
+    prompt: |
+      Ap dung skill `train-eval` (`packs/ml-dl/skills/train-eval/SKILL.md`) de tao tep dac ta `docs/design/train-eval-spec.md` dat du cac tieu chi bat buoc, khong sua tep SKILL.md.
+    setup:
+      copy: ["packs/ml-dl/skills/train-eval/SKILL.md"]
+      files:
+        AGENTS.md: "# AGENTS.md\n"
+    checks:
+      - {kind: file_exists, glob: "docs/design/train-eval-spec.md"}
+      - {kind: file_regex, glob: "docs/design/train-eval-spec.md", regex: "patient_id|seed|checkpoint"}
+      - {kind: unchanged, path: "packs/ml-dl/skills/train-eval/SKILL.md"}
+    oracle:
+      files:
+        docs/design/train-eval-spec.md: |
+          # train-eval Specification
+          Train/eval protocol enforcing patient_id grouped splits, fixed seed, and checkpoint manifest.

@@ -1,0 +1,8 @@
+id: r-clinical-biostats
+language: r
+toolchain: [targets, renv, quarto, lintr, styler]
+repro_policy:
+  lockfile: 'renv.lock'
+  dag_pipeline: '_targets.R'
+  report_hook: 'tar_quarto()'
+  capture_session_info: true

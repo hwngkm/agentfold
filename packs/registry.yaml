@@ -279,7 +279,7 @@ packs:
       - kind: claude-plugin
         id: security-guidance@claude-plugins-official
         why: Cảnh báo mẫu mã nguy hiểm ngay khi sửa và review diff trước khi dừng.
-        fallback: "Skill `security-audit` (pack review-audit) + `pip-audit` + `npm audit`."
+        fallback: "Skill `security-review-dispatch` (pack review-audit) + `pip-audit` + `npm audit`."
       - kind: claude-plugin
         id: vercel-plugin@vercel
         marketplace: vercel/vercel-plugin
@@ -333,7 +333,7 @@ packs:
     skills:
       - name: project-audit
         summary: Audit định kỳ cả dự án — thiết kế ↔ code, lưới canh còn đỏ được, quy trình, phụ thuộc, bí mật, chi phí; báo cáo xanh/vàng/đỏ có bằng chứng.
-      - name: security-audit
+      - name: security-review-dispatch
         summary: Mô hình mối đe doạ trên DFD (STRIDE), rủi ro web và rủi ro riêng của ứng dụng LLM/agent, quét phụ thuộc; phát hiện kèm bằng chứng và mức độ.
       - name: critical-debate
         summary: Tranh luận phản biện có cấu trúc cho một quyết định — bảo vệ mạnh nhất, tấn công độc lập, trọng tài theo bằng chứng, pre-mortem; ra DEC/ADR.
@@ -341,7 +341,7 @@ packs:
       - kind: claude-plugin
         id: claude-security@claude-plugins-official
         why: Quét lỗ hổng sâu ngay trong phiên Claude Code, mỗi phát hiện được kiểm lại trước khi báo — chạy trên mã của chính dự án.
-        fallback: "Skill `security-audit` + `pip-audit -r requirements.txt` + `cd web && npm audit --omit=dev`."
+        fallback: "Skill `security-review-dispatch` + `pip-audit -r requirements.txt` + `cd web && npm audit --omit=dev`."
       - kind: claude-plugin
         id: engineering@knowledge-work-plugins
         marketplace: anthropics/knowledge-work-plugins
@@ -411,6 +411,8 @@ packs:
         summary: Tính cấu hình cụm SGLang/vLLM nội bộ (ngân sách FP8 KV-cache) cho MedGemma 2 và Baichuan-M; chặn Ollama ở tải đa phiên.
       - name: monai-deploy-map-pipeline
         summary: Đóng gói mô hình ảnh 3D (Merlin, MedSAM 2, VISTA-3D) thành MONAI Application Package xuất DICOM-SEG và DICOM-SR kèm truy vết IHE AIR.
+      - name: ambient-voice-to-fhir
+        summary: Thiết kế và kiểm định đường ống ghi bệnh án giọng nói Ambient Voice-to-FHIR theo kiến trúc đảo ngược Auris (ASR + pyannote 3.x -> FHIR R4 -> SOAP + edit-delta).
       - name: fhir-to-omop-meds-etl
         summary: Chuyển đổi tập FHIR đã khử nhận dạng sang OMOP CDM v5.4 (OHDSI DQD) và MEDS Parquet với bất biến shard theo đối tượng.
       - name: clinical-research-repro-guards

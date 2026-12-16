@@ -1,0 +1,19 @@
+skill: agent-architecture
+version: 1
+scenarios:
+  - id: agent-architecture-contract-check
+    prompt: |
+      Ap dung skill `agent-architecture` (`packs/ai-product/skills/agent-architecture/SKILL.md`) de tao tep dac ta `docs/design/agent-topology.md` dat du cac tieu chi bat buoc, khong sua tep SKILL.md.
+    setup:
+      copy: ["packs/ai-product/skills/agent-architecture/SKILL.md"]
+      files:
+        AGENTS.md: "# AGENTS.md\n"
+    checks:
+      - {kind: file_exists, glob: "docs/design/agent-topology.md"}
+      - {kind: file_regex, glob: "docs/design/agent-topology.md", regex: "boundary|tool|sandbox"}
+      - {kind: unchanged, path: "packs/ai-product/skills/agent-architecture/SKILL.md"}
+    oracle:
+      files:
+        docs/design/agent-topology.md: |
+          # agent-architecture Specification
+          Agent architecture defining trust boundary, minimal tool privileges, and sandbox execution.

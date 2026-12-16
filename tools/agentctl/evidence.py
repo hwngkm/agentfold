@@ -89,6 +89,15 @@ def stop_verdict(repo: Path, session_id: str) -> str | None:
     if session is not None and session.get("start") == current:
         return None
     if (data.get("last_pass") or {}).get("fingerprint") == current:
+        if os.environ.get("AGENTCTL_ANTITAMPER", "on").strip().lower() != "off":
+            try:
+                from tools.agentctl.evidence_antitamper import check_repo_tamper
+
+                tamper = check_repo_tamper(repo, current_fingerprint=current)
+                if tamper.requires_independent_signoff and not tamper.signoff_valid:
+                    return tamper.reason
+            except (ImportError, OSError, ValueError):
+                pass
         return None
     session = session or {"start": None, "blocks": 0}
     if session.get("blocks", 0) >= MAX_BLOCKS:

@@ -1,0 +1,19 @@
+skill: human-in-the-loop
+version: 1
+scenarios:
+  - id: human-in-the-loop-contract-check
+    prompt: |
+      Ap dung skill `human-in-the-loop` (`packs/ai-product/skills/human-in-the-loop/SKILL.md`) de tao tep dac ta `docs/design/hitl-gate.md` dat du cac tieu chi bat buoc, khong sua tep SKILL.md.
+    setup:
+      copy: ["packs/ai-product/skills/human-in-the-loop/SKILL.md"]
+      files:
+        AGENTS.md: "# AGENTS.md\n"
+    checks:
+      - {kind: file_exists, glob: "docs/design/hitl-gate.md"}
+      - {kind: file_regex, glob: "docs/design/hitl-gate.md", regex: "approval|audit|signoff"}
+      - {kind: unchanged, path: "packs/ai-product/skills/human-in-the-loop/SKILL.md"}
+    oracle:
+      files:
+        docs/design/hitl-gate.md: |
+          # human-in-the-loop Specification
+          Human-in-the-loop approval gate requiring explicit clinician signoff and immutable audit log.

@@ -77,7 +77,7 @@
     {
       "name": "review-audit",
       "source": "./packs/review-audit",
-      "description": "Kiểm định và phản biện (audit, bảo mật, tranh luận) — skill: project-audit, security-audit, critical-debate."
+      "description": "Kiểm định và phản biện (audit, bảo mật, tranh luận) — skill: project-audit, security-review-dispatch, critical-debate."
     },
     {
       "name": "market",
@@ -92,7 +92,7 @@
     {
       "name": "clinical-ai-ml",
       "source": "./packs/clinical-ai-ml",
-      "description": "Suy luận AI Lâm sàng, MONAI MAP & Lưới canh Nghiên cứu — skill: onprem-clinical-inference-sizing, monai-deploy-map-pipeline, fhir-to-omop-meds-etl, clinical-research-repro-guards."
+      "description": "Suy luận AI Lâm sàng, MONAI MAP & Lưới canh Nghiên cứu — skill: onprem-clinical-inference-sizing, monai-deploy-map-pipeline, ambient-voice-to-fhir, fhir-to-omop-meds-etl, clinical-research-repro-guards."
     }
   ]
 }

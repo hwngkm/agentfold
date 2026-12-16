@@ -1,0 +1,19 @@
+skill: ambient-voice-to-fhir
+version: 1
+scenarios:
+  - id: ambient-voice-to-fhir-contract-check
+    prompt: |
+      Ap dung skill `ambient-voice-to-fhir` (`packs/clinical-ai-ml/skills/ambient-voice-to-fhir/SKILL.md`) de tao tep dac ta `docs/design/ambient-fhir-spec.md` dat du cac tieu chi bat buoc, khong sua tep SKILL.md.
+    setup:
+      copy: ["packs/clinical-ai-ml/skills/ambient-voice-to-fhir/SKILL.md"]
+      files:
+        AGENTS.md: "# AGENTS.md\n"
+    checks:
+      - {kind: file_exists, glob: "docs/design/ambient-fhir-spec.md"}
+      - {kind: file_regex, glob: "docs/design/ambient-fhir-spec.md", regex: "pyannote|FHIR R4|edit-delta"}
+      - {kind: unchanged, path: "packs/clinical-ai-ml/skills/ambient-voice-to-fhir/SKILL.md"}
+    oracle:
+      files:
+        docs/design/ambient-fhir-spec.md: |
+          # ambient-voice-to-fhir Specification
+          Auris inverted pipeline: ASR + pyannote 3.x -> constrained FHIR R4 JSON -> SOAP + edit-delta.

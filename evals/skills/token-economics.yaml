@@ -1,0 +1,19 @@
+skill: token-economics
+version: 1
+scenarios:
+  - id: token-economics-contract-check
+    prompt: |
+      Ap dung skill `token-economics` (`packs/ai-llm/skills/token-economics/SKILL.md`) de tao tep dac ta `docs/design/token-budget.md` dat du cac tieu chi bat buoc, khong sua tep SKILL.md.
+    setup:
+      copy: ["packs/ai-llm/skills/token-economics/SKILL.md"]
+      files:
+        AGENTS.md: "# AGENTS.md\n"
+    checks:
+      - {kind: file_exists, glob: "docs/design/token-budget.md"}
+      - {kind: file_regex, glob: "docs/design/token-budget.md", regex: "token|cost|cache"}
+      - {kind: unchanged, path: "packs/ai-llm/skills/token-economics/SKILL.md"}
+    oracle:
+      files:
+        docs/design/token-budget.md: |
+          # token-economics Specification
+          Token economics budget tracking Layer-1 cost, prefix cache hit rate, and per-call ceiling.

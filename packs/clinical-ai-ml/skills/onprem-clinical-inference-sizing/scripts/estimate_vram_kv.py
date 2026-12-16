@@ -301,3 +301,43 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
+
+def recommend_inference_topology(
+    *,
+    prefix_overlap_ratio: float,
+    gpu_vram_gb: float,
+    modality: str = "clinical-llm",
+    has_local_nvme: bool = True,
+) -> dict[str, object]:
+    """Khuyến nghị động cơ suy luận (SGLang vs vLLM) và kiểm tra hạ tầng Pathology WSI (12/2026)."""
+    if prefix_overlap_ratio > 0.60:
+        engine = "SGLang (RadixAttention)"
+        rationale = "Tỷ lệ trùng lặp tiền tố > 60%: SGLang tối ưu tái dùng KV-cache (giảm 37-41% TTFT và tăng gấp đôi đồng thời)."
+    elif prefix_overlap_ratio < 0.40:
+        engine = "vLLM (PagedAttention + Chunked Prefill)"
+        rationale = "Tỷ lệ trùng lặp tiền tố < 40%: vLLM ổn định cho xử lý lô độc lập, hỗ trợ Eagle3/Blackwell và >200 kiến trúc."
+    else:
+        engine = "Benchmark SGLang & vLLM"
+        rationale = "Vùng trung gian 40-60%: chạy đo tải thực tế trên GPU đích trước khi chốt."
+
+    warnings: list[str] = []
+    if modality == "pathology-wsi":
+        if gpu_vram_gb < 80:
+            warnings.append(
+                "WSI_VRAM_TOO_LOW: Giải phẫu bệnh số WSI (40x) yêu cầu >= 80 GB VRAM/GPU (khuyến nghị H200/B200)."
+            )
+        if not has_local_nvme:
+            warnings.append(
+                "WSI_MISSING_LOCAL_NVME: Cần lưu trữ NVMe song song sát nút tính toán cho lam kính ~30 GB giải nén."
+            )
+
+    return {
+        "modality": modality,
+        "prefix_overlap_ratio": prefix_overlap_ratio,
+        "gpu_vram_gb": gpu_vram_gb,
+        "recommended_engine": engine,
+        "rationale": rationale,
+        "warnings": warnings,
+        "ok": len(warnings) == 0,
+    }

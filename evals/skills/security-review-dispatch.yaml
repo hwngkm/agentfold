@@ -1,0 +1,19 @@
+skill: security-review-dispatch
+version: 1
+scenarios:
+  - id: security-review-dispatch-contract-check
+    prompt: |
+      Ap dung skill `security-review-dispatch` (`packs/review-audit/skills/security-review-dispatch/SKILL.md`) de tao tep dac ta `docs/work/assessments/sec-dispatch.md` dat du cac tieu chi bat buoc, khong sua tep SKILL.md.
+    setup:
+      copy: ["packs/review-audit/skills/security-review-dispatch/SKILL.md"]
+      files:
+        AGENTS.md: "# AGENTS.md\n"
+    checks:
+      - {kind: file_exists, glob: "docs/work/assessments/sec-dispatch.md"}
+      - {kind: file_regex, glob: "docs/work/assessments/sec-dispatch.md", regex: "security-audit"}
+      - {kind: unchanged, path: "packs/review-audit/skills/security-review-dispatch/SKILL.md"}
+    oracle:
+      files:
+        docs/work/assessments/sec-dispatch.md: |
+          # security-review-dispatch Specification
+          Dispatch security assessment delegating deep OWASP ASI & SBOM to plugin security-audit.

@@ -1,0 +1,19 @@
+skill: deploy-gate
+version: 1
+scenarios:
+  - id: deploy-gate-contract-check
+    prompt: |
+      Ap dung skill `deploy-gate` (`packs/ops/skills/deploy-gate/SKILL.md`) de tao tep dac ta `docs/design/deploy-checklist.md` dat du cac tieu chi bat buoc, khong sua tep SKILL.md.
+    setup:
+      copy: ["packs/ops/skills/deploy-gate/SKILL.md"]
+      files:
+        AGENTS.md: "# AGENTS.md\n"
+    checks:
+      - {kind: file_exists, glob: "docs/design/deploy-checklist.md"}
+      - {kind: file_regex, glob: "docs/design/deploy-checklist.md", regex: "rollback|health|canary"}
+      - {kind: unchanged, path: "packs/ops/skills/deploy-gate/SKILL.md"}
+    oracle:
+      files:
+        docs/design/deploy-checklist.md: |
+          # deploy-gate Specification
+          Deploy gate checklist with canary verification, health check, and automated rollback plan.

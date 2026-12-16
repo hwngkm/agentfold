@@ -130,8 +130,14 @@ def decide(payload: dict[str, Any], *, cwd: Path) -> tuple[int, str]:
             repo = project_root(_nearest_existing_dir(path.parent))
         except AgentctlError:
             continue  # ngoài repo git: không thuộc quyền điều phối
+        from scripts.hooks._win_safe import is_within_real_root
+
+        safe_ok, safe_err = is_within_real_root(repo, path)
+        if not safe_ok and safe_err:
+            found.append(safe_err)
+            continue
         try:
-            rel = path.relative_to(repo.resolve()).as_posix()
+            rel = Path(os.path.realpath(path)).relative_to(Path(os.path.realpath(repo))).as_posix()
         except ValueError:
             continue
         found += problems_for(repo, rel, "M" if path.exists() else "A", new_texts(payload))

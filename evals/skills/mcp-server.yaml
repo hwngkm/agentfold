@@ -1,0 +1,19 @@
+skill: mcp-server
+version: 1
+scenarios:
+  - id: mcp-server-contract-check
+    prompt: |
+      Ap dung skill `mcp-server` (`packs/ai-product/skills/mcp-server/SKILL.md`) de tao tep dac ta `docs/design/mcp-contract.md` dat du cac tieu chi bat buoc, khong sua tep SKILL.md.
+    setup:
+      copy: ["packs/ai-product/skills/mcp-server/SKILL.md"]
+      files:
+        AGENTS.md: "# AGENTS.md\n"
+    checks:
+      - {kind: file_exists, glob: "docs/design/mcp-contract.md"}
+      - {kind: file_regex, glob: "docs/design/mcp-contract.md", regex: "MCP-Protocol-Version|stateless|_meta"}
+      - {kind: unchanged, path: "packs/ai-product/skills/mcp-server/SKILL.md"}
+    oracle:
+      files:
+        docs/design/mcp-contract.md: |
+          # mcp-server Specification
+          MCP 2026-07-28 stateless server contract using _meta and MCP-Protocol-Version without Mcp-Session-Id.

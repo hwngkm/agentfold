@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import struct
 import sys
 from collections.abc import Mapping, Sequence
@@ -141,3 +142,63 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
+
+# ---------------------------------------------------------------------------
+# v2.1 Upgrades: Dual-Path On-Prem OCR/VLM (MIDI-B), CID 7050, UID & Date-Shift Consistency
+# ---------------------------------------------------------------------------
+
+CID_7050_RE = re.compile(r"\b11310[0-9]\b|\b11311[0-2]\b")
+
+
+def check_dicom_series_bundle(
+    instances: Sequence[Mapping[str, Any]],
+    *,
+    pixel_scan_report: Mapping[str, Any] | None = None,
+) -> list[str]:
+    """Kiểm định sâu chuỗi ca chụp DICOM: header PS3.15 + CID 7050 + quét pixel OCR/VLM + nhất quán UID & dịch ngày."""
+    issues: list[str] = []
+    study_uids: set[str] = set()
+    shift_days: set[int] = set()
+
+    for idx, meta in enumerate(instances, start=1):
+        for err in check_dicom_metadata(meta):
+            issues.append(f"instance[{idx}]: {err}")
+        code_seq = str(meta.get("DeidentificationMethodCodeSequence") or "")
+        if code_seq and not CID_7050_RE.search(code_seq):
+            issues.append(
+                f"instance[{idx}]: DICOM_INVALID_CID7050: (0012,0064) phải dùng mã chuẩn CID 7050 (113100-113112)."
+            )
+        if meta.get("StudyInstanceUID"):
+            study_uids.add(str(meta["StudyInstanceUID"]))
+        if "DateShiftDays" in meta and meta["DateShiftDays"] is not None:
+            try:
+                shift_days.add(int(meta["DateShiftDays"]))
+            except (TypeError, ValueError):
+                issues.append(f"instance[{idx}]: DICOM_INVALID_DATE_SHIFT: DateShiftDays phải là số nguyên.")
+
+    if len(study_uids) > 1:
+        issues.append(
+            f"DICOM_INCONSISTENT_STUDY_UID: cùng một ca chụp có {len(study_uids)} StudyInstanceUID khác nhau."
+        )
+    if len(shift_days) > 1:
+        issues.append(
+            f"DICOM_INCONSISTENT_DATE_SHIFT: cùng một bệnh nhân có nhiều độ lệch ngày khác nhau ({sorted(shift_days)})."
+        )
+
+    if pixel_scan_report is not None:
+        engine = str(pixel_scan_report.get("engine") or "").strip()
+        deployment = str(pixel_scan_report.get("deployment") or "").strip().lower()
+        unredacted_boxes = int(pixel_scan_report.get("unredacted_phi_boxes") or 0)
+        if not engine:
+            issues.append("DICOM_PIXEL_SCAN_MISSING_ENGINE: thiếu tên bộ quét pixel OCR/VLM tại chỗ.")
+        if deployment != "local":
+            issues.append(
+                "DICOM_PIXEL_SCAN_NOT_LOCAL: đường ống quét pixel OCR/VLM (MIDI-B) bắt buộc chạy tại chỗ (`deployment: local`)."
+            )
+        if unredacted_boxes > 0:
+            issues.append(
+                f"DICOM_PIXEL_BURNED_IN_PHI_FOUND: còn {unredacted_boxes} vùng chữ PHI đốt trên pixel chưa xóa."
+            )
+
+    return issues

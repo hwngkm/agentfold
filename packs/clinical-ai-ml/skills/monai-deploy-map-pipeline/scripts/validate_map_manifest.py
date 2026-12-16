@@ -125,3 +125,21 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
+
+def validate_map_iec81001_security(data: Any) -> list[str]:
+    """Kiểm định bổ sung IEC 81001-5-1 & FDA Cybersecurity (02/2026): SBOM CycloneDX và chữ ký container."""
+    issues = list(validate_map_manifest_data(data))
+    if not isinstance(data, Mapping):
+        return issues
+    sec = data.get("security")
+    if not isinstance(sec, Mapping):
+        issues.append(
+            "MAP_IEC81001_MISSING_SECURITY_BLOCK: thiếu khối `security` khai báo SBOM CycloneDX và chữ ký container."
+        )
+        return issues
+    if not str(sec.get("sbom_cyclonedx_ref") or "").strip():
+        issues.append("MAP_IEC81001_MISSING_SBOM: thiếu `security.sbom_cyclonedx_ref` (CycloneDX/SPDX).")
+    if not str(sec.get("container_signature") or "").strip():
+        issues.append("MAP_IEC81001_MISSING_SIGNATURE: thiếu `security.container_signature` (cosign/digest).")
+    return issues

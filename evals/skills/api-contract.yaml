@@ -1,0 +1,19 @@
+skill: api-contract
+version: 1
+scenarios:
+  - id: api-contract-contract-check
+    prompt: |
+      Ap dung skill `api-contract` (`packs/backend/skills/api-contract/SKILL.md`) de tao tep dac ta `docs/design/api-contract-spec.md` dat du cac tieu chi bat buoc, khong sua tep SKILL.md.
+    setup:
+      copy: ["packs/backend/skills/api-contract/SKILL.md"]
+      files:
+        AGENTS.md: "# AGENTS.md\n"
+    checks:
+      - {kind: file_exists, glob: "docs/design/api-contract-spec.md"}
+      - {kind: file_regex, glob: "docs/design/api-contract-spec.md", regex: "OpenAPI|4xx|idempotency"}
+      - {kind: unchanged, path: "packs/backend/skills/api-contract/SKILL.md"}
+    oracle:
+      files:
+        docs/design/api-contract-spec.md: |
+          # api-contract Specification
+          API contract defining OpenAPI schema, structured 4xx errors, and idempotency keys.

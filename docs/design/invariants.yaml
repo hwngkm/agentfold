@@ -526,3 +526,16 @@ invariants:
     enforcement: automated
     enforced_by:
       - tests/guards/research/test_clinical_ai_guards.py::test_research_anti_leakage_manifest_r_and_claim_guards
+
+  - id: INV-D07
+    title: Chong sua len test, CWE-59 symlink, PDPL 91/2025 ma hoa, va 5 validator v2.2
+    severity: critical
+    owner: R2
+    statement: >-
+      Anti-tamper chan sua tests/evals/hooks thieu duyet doc lap; hook chan symlink CWE-59, xuat du lieu ma hoa
+      thieu ho so DPIA/TIA, dau ra suy luan AI tai nhan dang, va 5 validator y te/AI dat chuan v2.2.
+    enforcement: automated
+    enforced_by:
+      - tests/guards/test_agentfold_upgrade_v22.py::test_antitamper_blocks_self_modified_tests_and_accepts_independent_signoff
+      - tests/guards/test_agentfold_upgrade_v22.py::test_cwe59_and_pdpl91_encrypted_egress_and_nd356_ai_output
+      - tests/guards/test_agentfold_upgrade_v22.py::test_vncore_v0100_and_bhyt_14_tables_and_dicom_and_map_and_vram
