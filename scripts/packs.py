@@ -26,6 +26,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from scripts.hooks.phi_egress_guard import VALID_COMPLIANCE_PROFILES  # noqa: E402
 from scripts.secret_scan import secret_problems  # noqa: E402
 from tools.agentctl.errors import AgentctlError  # noqa: E402
 from tools.agentctl.policy import yaml_error_message  # noqa: E402
@@ -95,6 +96,19 @@ def write_project_type(kind: str) -> None:
     new_text, count = re.subn(r"(?m)^project_type:.*$", f"project_type: {kind}", text, count=1)
     if count != 1:
         raise PackError("project-profile.yaml thiếu dòng `project_type:`")
+    PROFILE_PATH.write_text(new_text, encoding="utf-8", newline="\n")
+
+
+def write_compliance_profile(profile_name: str) -> None:
+    """Ghi ho so tuan thu mien, giu nguyen chu thich trong docs/design/project-profile.yaml."""
+    if profile_name not in VALID_COMPLIANCE_PROFILES:
+        valid = ", ".join(VALID_COMPLIANCE_PROFILES)
+        raise PackError(f"ho so tuan thu `{profile_name}` khong hop le - chon: {valid}")
+    text = PROFILE_PATH.read_text(encoding="utf-8")
+    new_text, count = re.subn(r"(?m)^compliance_profile:.*$", f"compliance_profile: {profile_name}", text, count=1)
+    if count == 0:
+        sep = "" if not text or text.endswith("\n") else "\n"
+        new_text = f"{text}{sep}compliance_profile: {profile_name}\n"
     PROFILE_PATH.write_text(new_text, encoding="utf-8", newline="\n")
 
 
@@ -515,9 +529,14 @@ def main() -> int:
         "--sync-marketplace", action="store_true", help="sinh lại .claude-plugin/marketplace.json từ sổ đăng ký"
     )
     group.add_argument("--set-type", metavar="LOẠI", help="ghi loại dự án (không tự bật pack)")
+    group.add_argument("--set-compliance", metavar="HỒ_SƠ", help="ghi hồ sơ tuân thủ miền (compliance_profile)")
     args = parser.parse_args()
 
     try:
+        if args.set_compliance:
+            write_compliance_profile(args.set_compliance)
+            print(f"✅ compliance_profile = `{args.set_compliance}`")
+            return 0
         registry = load_registry()
         if args.set_type:
             hợp_lệ = set(registry.get("project_types") or {})

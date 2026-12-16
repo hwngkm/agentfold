@@ -22,12 +22,15 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
+import yaml
+
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from scripts import check_design as design_mod  # noqa: E402
 from scripts import packs as packs_mod  # noqa: E402
+from scripts.hooks.phi_egress_guard import VALID_COMPLIANCE_PROFILES  # noqa: E402
 from tools.agentctl.team_profile import COMPLEXITIES, TEAM_SIZES, TeamProfileError, build_profile  # noqa: E402
 
 WIZARD = ROOT / "wizard" / "index.html"
@@ -59,6 +62,109 @@ AGENT_TOOLS: dict[str, str] = {
     "gemini-cli": "Gemini CLI — đọc AGENTS.md; kỹ năng qua SKILLS.md.",
 }
 
+COMPLIANCE_PROFILES: list[dict[str, Any]] = [
+    {
+        "id": "none",
+        "label": "Thong thuong (none)",
+        "summary": "Du an phan mem thong thuong; van chan CCCD/BHYT/DICOM ro ri trong repo nhung cho phep LLM/MCP cong khai.",
+        "guards": ["Chan PHI truc tiep trong repo", "Cho phep MCP cong khai va cloud LLM"],
+    },
+    {
+        "id": "academic-repro",
+        "label": "Nghien cuu AI & Tai lap khoa hoc (academic-repro)",
+        "summary": "Bat buoc kiem tra chong ro ri chia tap theo patient_id/site_id, manifest tai lap va danh muc bao cao khoa hoc.",
+        "guards": ["Chan PHI trong repo", "Chong ro ri chia tap nghien cuu", "Kiem tra manifest tai lap & MEDS"],
+    },
+    {
+        "id": "vn-pdpl-2025",
+        "label": "Y te so Viet Nam (vn-pdpl-2025)",
+        "summary": "Ap dung Zero-PHI Egress theo Luat 91/2025/QH15 & TT 13/2025/TT-BYT: chan gui PHI ra LLM ngoai lanh tho, bat buoc hop cat tinh lieu va xac nhan bac si.",
+        "guards": [
+            "Zero-PHI Egress (chan cloud LLM & shell egress)",
+            "Phan tang MCP (local-phi-safe vs public-research-only)",
+            "Bat buoc hop cat Python tinh lieu & cong ghi FHIR",
+        ],
+    },
+    {
+        "id": "healthcare-samd-intl",
+        "label": "Phan mem Y te quoc te SaMD (healthcare-samd-intl)",
+        "summary": "Muc nghiem ngat nhat (IEC 62304 / ISO 14971 / EU AI Act / VN PDPL): chi cho phep MCP cuc bo local-phi-safe.",
+        "guards": [
+            "Chi cho phep MCP local-phi-safe",
+            "Chan tuyet doi cloud LLM & egress ngoai",
+            "Bat buoc hop cat tinh lieu, cong ghi FHIR & chong ro ri nghien cuu",
+        ],
+    },
+]
+
+STARTER_RECIPES: list[dict[str, Any]] = [
+    {
+        "id": "web-api-standard",
+        "label": "Web / API tieu chuan",
+        "summary": "Dich vu backend hoac web app thong thuong, quy trinh tieu chuan.",
+        "project_type": "api-service",
+        "team_size": "solo",
+        "complexity": "standard",
+        "compliance_profile": "none",
+        "packs": [],
+    },
+    {
+        "id": "ai-agent-product",
+        "label": "San pham AI / Multi-Agent",
+        "summary": "Ung dung AI/Agent co cong cu, eval va quy trinh phat hanh.",
+        "project_type": "ai-product",
+        "team_size": "small",
+        "complexity": "standard",
+        "compliance_profile": "none",
+        "packs": ["ai-llm", "ai-product"],
+    },
+    {
+        "id": "vn-digital-health-emr",
+        "label": "Y te so / EMR / BHYT-FHIR VN",
+        "summary": "He thong lien thong VN Core FHIR IG, XML 130/QD 697 va Zero-PHI VN.",
+        "project_type": "api-service",
+        "team_size": "standard",
+        "complexity": "strict",
+        "compliance_profile": "vn-pdpl-2025",
+        "packs": ["healthcare-interop"],
+    },
+    {
+        "id": "biomedical-ai-research",
+        "label": "Nghien cuu AI Y sinh / Chan doan hinh anh",
+        "summary": "Nghien cuu mo hinh lam sang, MONAI MAP, OMOP/MEDS va bao cao TRIPOD+AI.",
+        "project_type": "research",
+        "team_size": "solo",
+        "complexity": "standard",
+        "compliance_profile": "academic-repro",
+        "packs": ["clinical-ai-ml", "research", "ml-dl"],
+    },
+    {
+        "id": "clinical-samd-intl",
+        "label": "Phan mem Y te chuan Quoc te (SaMD)",
+        "summary": "Tich hop ca lien thong FHIR/DICOM lan AI lam sang duoi ho so nghiem ngat nhat.",
+        "project_type": "ai-product",
+        "team_size": "standard",
+        "complexity": "strict",
+        "compliance_profile": "healthcare-samd-intl",
+        "packs": ["healthcare-interop", "clinical-ai-ml"],
+    },
+]
+
+
+def _mcp_server_profiles() -> dict[str, str]:
+    profiles_path = ROOT / ".mcp.profiles.yaml"
+    if not profiles_path.is_file():
+        return {}
+    data = yaml.safe_load(profiles_path.read_text(encoding="utf-8")) or {}
+    catalog_map = data.get("server_catalog") if isinstance(data, dict) else {}
+    if not isinstance(catalog_map, dict):
+        return {}
+    return {
+        str(name): str(meta.get("profile") or "unclassified")
+        for name, meta in catalog_map.items()
+        if isinstance(meta, dict)
+    }
+
 
 class SetupError(ValueError):
     """Tệp cấu hình sai — thông điệp nói rõ sửa gì."""
@@ -67,6 +173,7 @@ class SetupError(ValueError):
 def catalog() -> dict[str, Any]:
     """Mọi lựa chọn giao diện được phép hiển thị, sinh từ nguồn thật (sổ pack, preset đội) — nhúng vào wizard."""
     registry = packs_mod.load_registry()
+    mcp_profiles = _mcp_server_profiles()
     combos: dict[str, list[str]] = {}
     for team in TEAM_SIZES:
         for level in COMPLEXITIES:
@@ -77,6 +184,7 @@ def catalog() -> dict[str, Any]:
                 continue
     return {
         "version": SETUP_VERSION,
+        "core_skill_count": len(registry.get("core") or []),
         "project_types": [
             {"id": key, "label": PROJECT_TYPE_LABELS[key][0], "help": PROJECT_TYPE_LABELS[key][1], "packs": list(packs)}
             for key, packs in registry["project_types"].items()
@@ -86,7 +194,16 @@ def catalog() -> dict[str, Any]:
                 "id": name,
                 "label": pack["label"],
                 "skills": [s["name"] for s in pack.get("skills", [])],
+                "skill_count": len(pack.get("skills", [])),
                 "tools": [str(i.get("id") or i.get("name")) for i in pack.get("integrations") or []],
+                "mcp_servers": [
+                    {
+                        "name": str(i["name"]),
+                        "profile": mcp_profiles.get(str(i["name"]), "unclassified"),
+                    }
+                    for i in pack.get("integrations") or []
+                    if i.get("kind") == "mcp" and i.get("name")
+                ],
             }
             for name, pack in registry["packs"].items()
             if pack.get("status") == "ready"
@@ -94,6 +211,8 @@ def catalog() -> dict[str, Any]:
         "team_sizes": list(TEAM_SIZES),
         "complexities": list(COMPLEXITIES),
         "compatible": combos,
+        "compliance_profiles": COMPLIANCE_PROFILES,
+        "starter_recipes": STARTER_RECIPES,
         "agent_tools": AGENT_TOOLS,
     }
 
@@ -143,12 +262,15 @@ def validate(setup: Any) -> dict[str, Any]:
     tools = setup.get("agent_tools", [])
     if not isinstance(tools, list) or not set(tools) <= set(AGENT_TOOLS):
         problems.append(f"`agent_tools` chỉ gồm {sorted(AGENT_TOOLS)}")
+    compliance = setup.get("compliance_profile", "none")
+    if not isinstance(compliance, str) or compliance not in VALID_COMPLIANCE_PROFILES:
+        problems.append(f"`compliance_profile` chỉ gồm {list(VALID_COMPLIANCE_PROFILES)}")
     design = setup.get("design")
     if design is not None:
         problems += _design_problems(design, name)
     if problems:
         raise SetupError("tệp cấu hình chưa đúng:\n  - " + "\n  - ".join(problems))
-    normalized = {**setup, "name": name, "packs": sorted(dict.fromkeys(packs or []))}
+    normalized = {**setup, "name": name, "packs": sorted(dict.fromkeys(packs or [])), "compliance_profile": compliance}
     if design is not None:
         normalized["design"] = {key: design_mod._norm(design[key], key) for key in DESIGN_KEYS}
     return normalized
@@ -167,6 +289,14 @@ def plan(setup: dict[str, Any]) -> list[tuple[str, list[str]]]:
         ),
         (f"Ghi loại dự án `{setup['project_type']}`", ["scripts/packs.py", "--set-type", setup["project_type"]]),
     ]
+    compliance = setup.get("compliance_profile")
+    if compliance and compliance != "none":
+        steps.append(
+            (
+                f"Ghi hồ sơ tuân thủ `{compliance}`",
+                ["scripts/packs.py", "--set-compliance", str(compliance)],
+            )
+        )
     design = setup.get("design")
     if design:
         steps.append(

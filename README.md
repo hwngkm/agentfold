@@ -11,7 +11,8 @@ Miền nghiệp vụ không cứng trong khung: thay phần mẫu bằng sản p
 - **Người làm sản phẩm cùng AI agent** (Claude Code, Codex, Gemini CLI, Cursor, Copilot, Antigravity…) và muốn nhiều agent làm song song
   mà vẫn kiểm soát được phạm vi, chất lượng và chi phí.
 - **Nhóm nhỏ hoặc một người** cần quy trình rõ — kế hoạch duyệt trước, kiểm bằng máy, bàn giao giữa các phiên — mà không dựng thêm dịch vụ nào.
-- **Người không rành kỹ thuật** muốn tạo một dự án theo mục đích bằng một trang trả lời câu hỏi (xem "Bắt đầu").
+- **Người không rành kỹ thuật (bác sĩ, nhà nghiên cứu, PM)** muốn tạo dự án qua trình duyệt (`wizard/index.html` + `.github/workflows/setup-project.yml`) mà không cần mở terminal.
+- **Đội phát triển Y tế số và Nghiên cứu AI y sinh** cần rào chắn Zero-PHI, phân tầng MCP, chống rò rỉ chia tập theo bệnh nhân và chuẩn báo cáo khoa học.
 
 ## Vấn đề template giải quyết
 
@@ -33,11 +34,19 @@ Lý do thiết kế và các phương án đã loại: `docs/design/adr/0001-mul
 
 ## Bắt đầu
 
-**Không rành kỹ thuật?** Mở `wizard/index.html` bằng nhấp đúp (không cần mạng, không cài gì). Trả lời 6 câu hỏi bằng ngôn ngữ thường —
-dự án để làm gì, mấy người, có dữ liệu nhạy cảm không, dùng trợ lý AI nào — rồi tải tệp `project-setup.json` và chạy đúng hai lệnh trang đó đưa:
+### Cách 1: Không cần cài đặt (Non-Dev trên trình duyệt)
+
+1. Bấm **Use this template** trên GitHub để tạo kho dự án riêng.
+2. Mở `wizard/index.html` (offline, không gửi dữ liệu ra ngoài), chọn mẫu khởi đầu nhanh và bấm **Copy JSON 1 dòng** (hoặc bỏ qua bước này để điền form trực tiếp trên GitHub).
+3. Trong kho mới của bạn, mở tab **Actions** -> **Setup Project (Non-Dev Wizard)** -> **Run workflow** (`.github/workflows/setup-project.yml`), dán chuỗi JSON vào ô `setup_json` rồi chạy.
+4. Mở Pull Request do hệ thống tự tạo (hoặc bấm link ở trang Summary) và bấm **Merge pull request**.
+
+### Cách 2: Trên máy cá nhân hoặc dự án có sẵn (Dev CLI & Brownfield)
+
+Nếu đã tải kho về máy, mở `wizard/index.html` để lấy tệp `project-setup.json` (đặt ngoài cây git, ví dụ ở `Downloads`), hoặc dùng Tab **Nhờ AI IDE tự chạy** trong wizard, rồi chạy:
 
 ```bash
-python scripts/setup_project.py project-setup.json            # xem trước kế hoạch — chưa đổi gì
+python scripts/setup_project.py project-setup.json            # xem trước kế hoạch - chưa đổi gì
 python scripts/setup_project.py project-setup.json --apply    # làm thật (cần cây git sạch; hoàn tác: git checkout -- . && git clean -fd)
 ```
 
@@ -77,9 +86,20 @@ rồi chạy `python scripts/generate_team_docs.py` để sinh lại `.github/CO
 | **Miền dự án** — thay `src/domain/catalog/` bằng nghiệp vụ thật, viết bất biến thật vào `docs/design/invariants.yaml`, xoá `EXM-01.md` | năm lớp điều phối (xem dưới), ranh giới lớp (`contracts/boundaries.yaml`), CI/deploy | `docs/design/PRD.md`, `src/domain/`, `docs/rules/10-domain-safety.md`, bất biến miền |
 | **Team-size × complexity** | claim, worktree, kiểm phạm vi (chạy y hệt dù 1 hay 20 người) | số vai trò, ai sở hữu vùng nào (`docs/GOVERNANCE.md`, `.github/CODEOWNERS`, chủ vùng trong `coordination/policy.yaml`), số người duyệt, mức bắt buộc ADR |
 
-Bốn team-size (`solo` 1 người · `small` 2 · `standard` 4, mặc định · `large` 6+ có vai trò bảo mật riêng) × ba complexity
-(`lite` POC · `standard` mặc định · `strict` dữ liệu nhạy cảm, thêm đồng duyệt bảo mật). Hai trục độc lập nhau; chi tiết: `docs/design/presets/README.md`.
+Bốn team-size (`solo` 1 người, `small` 2, `standard` 4 mặc định, `large` 6+ có vai trò bảo mật riêng) x ba complexity
+(`lite` POC, `standard` mặc định, `strict` dữ liệu nhạy cảm, thêm đồng duyệt bảo mật). Hai trục độc lập nhau; chi tiết: `docs/design/presets/README.md`.
 `docs/GOVERNANCE.md` và `.github/CODEOWNERS` được **sinh ra** từ `docs/design/team-profile.yaml`, có lưới canh giữ đồng bộ.
+
+### Hồ sơ tuân thủ miền (`compliance_profile` trong `docs/design/project-profile.yaml`)
+
+Dự án y tế và nghiên cứu AI bật thêm chốt chặn 3 tầng (`PreToolUse` hook cảnh báo sớm fail-open -> `scripts/githooks/pre-commit` -> CI hard gate trong `tests/guards/healthcare/` và `tests/guards/research/`):
+
+| Hồ sơ | Áp dụng cho | Chốt chặn bật thêm |
+|---|---|---|
+| `none` (mặc định) | Phần mềm thông thường | Chặn CCCD/BHYT/MRN/DICOM lọt vào repo (`scripts/hooks/phi_egress_guard.py`) |
+| `academic-repro` | Nghiên cứu AI y sinh | Bắt buộc kiểm tra chống rò rỉ theo `patient_id`/`site_id`, manifest tái lập, MEDS |
+| `vn-pdpl-2025` | Y tế số tại Việt Nam | Zero-PHI Egress (chặn cloud LLM/shell egress), phân tầng `.mcp.profiles.yaml`, `scripts/hooks/calc_sandbox_guard.py`, `scripts/hooks/fhir_grounding_gate.py` |
+| `healthcare-samd-intl` | Phần mềm y tế SaMD | Mức nghiêm ngặt nhất: chỉ cho phép MCP cục bộ `local-phi-safe` |
 
 ## Kiến trúc: năm lớp của mặt phẳng điều phối
 
@@ -155,6 +175,10 @@ ngữ cảnh ở mọi phiên của mọi agent. Mỗi pack kèm công cụ th�
 | `ops` | CI, cổng deploy, nơi deploy (Render/Vercel/VPS/HF Spaces), sự cố, chi phí | CLI `gh`, MCP `github`, plugin `code-review`, `security-guidance`, `vercel-plugin` |
 | `infra` | image container, Docker Compose, Terraform, bí mật theo môi trường, cách ly container (tuỳ chọn) | CLI `docker`, `terraform`, `container-use`, MCP `terraform` |
 | `review-audit` | audit dự án định kỳ, audit bảo mật (STRIDE, rủi ro LLM/agent), tranh luận phản biện | plugin `claude-security`, `engineering`, CLI `pip-audit` |
+| `healthcare-interop` | chuẩn VN Core FHIR IG v0.10.0, BHYT XML 130 / QĐ 697, openEHR + FHIR + DICOMweb, khử nhận dạng DICOM | MCP cục bộ `langcare-mcp-fhir`, CLI `fhir-validator-cli`, `docker-compose-health-sandbox` |
+| `clinical-ai-ml` | suy luận on-prem SGLang/vLLM, MONAI Deploy MAP (DICOM-SEG/SR), ETL FHIR -> OMOP/MEDS, chống rò rỉ & TRIPOD+AI/CLAIM | MCP cục bộ `medcalc-python-sandbox`, CLI `sglang-or-vllm`, `monai-deploy-cli` |
+
+Mặc định kho chỉ bật 7 skill lõi để giữ gọn ngữ cảnh; chỉ cài `healthcare-interop` hoặc `clinical-ai-ml` khi dự án thật cần bằng `python scripts/packs.py --install`. Kết nối MCP được phân tầng trong `.mcp.profiles.yaml` (`local-phi-safe` so với `public-research-only`), kèm 3 vai trò chuyên gia tùy chọn (`coordination/roles/clinical-safety-reviewer.md`, `coordination/roles/interop-architect.md`, `coordination/roles/biostatistician.md`), 2 quy tắc miền (`docs/rules/11-healthcare-phi-pdpl.md`, `docs/rules/12-clinical-ai-safety.md`) và 6 bất biến `INV-D01` đến `INV-D06` trong `docs/design/invariants.yaml`.
 
 ```bash
 python scripts/packs.py --set-type ai-product   # ghi loại dự án, in pack gợi ý (không tự bật)
@@ -212,6 +236,9 @@ bằng `python scripts/packs.py --sync-marketplace`; lưới canh `tests/tools/t
 | `web/` | frontend Next.js | theo `docs/GOVERNANCE.md` |
 | `packs/`, `evals/` | pack kỹ năng; kịch bản kiểm hành vi skill và benchmark | theo module |
 | `scripts/` | CI cục bộ, hook, khởi tạo, kiểm migration, công cụ nghiên cứu | theo `docs/GOVERNANCE.md` |
+| `.mcp.profiles.yaml` | chính sách phân tầng MCP (`local-phi-safe` so với `public-research-only`) | người (vùng thiết kế) |
+| `.github/workflows/setup-project.yml` | workflow `workflow_dispatch` khởi tạo dự án trên trình duyệt cho non-dev | người (vùng `delivery`) |
+| `tests/guards/healthcare/`, `tests/guards/research/` | lưới canh CI cho Zero-PHI, DICOM, calc sandbox, FHIR gate và tái lập nghiên cứu | thêm được; sửa cần duyệt |
 
 ## Giới hạn — nói thật
 
