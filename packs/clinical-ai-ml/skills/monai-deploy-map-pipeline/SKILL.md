@@ -48,3 +48,5 @@ Populate `ModelInfo(creator, name, version, uid)` on every writer operator so ou
 3. Smoke-test locally with `monai-deploy run -i ./input -o ./output <image>` on de-identified DICOM studies (e.g., TCIA via Orthanc TCIA plugin).
 4. Route production studies asynchronously via `mercure` or MONAI Informatics Gateway into Kubernetes/Triton; push `DICOM-SEG` and `DICOM-SR` back via `STOW-RS` (handling HTTP 202 partial success) for radiologist review in OHIF v3.
 5. Run in shadow mode first to establish local baseline before enabling clinical display (`docs/rules/12-clinical-ai-safety.md`).
+
+6. Validate manifests before packaging with `python packs/clinical-ai-ml/skills/monai-deploy-map-pipeline/scripts/validate_map_manifest.py assets/map_manifest.yaml`.

@@ -25,11 +25,17 @@ def test_moi_kich_ban_trong_repo_qua_oracle_va_null() -> None:
 
 def test_moi_skill_co_kich_ban_ton_tai_that() -> None:
     skills = {p.name for p in (ROOT / ".claude" / "skills").iterdir() if p.is_dir()}
+    for pack_dir in (ROOT / "packs").iterdir():
+        skills_dir = pack_dir / "skills"
+        if pack_dir.is_dir() and skills_dir.is_dir():
+            skills |= {p.name for p in skills_dir.iterdir() if p.is_dir()}
     files = se.scenario_files(ROOT)
     assert files, "không có kịch bản nào — lưới rỗng nghĩa"
     for file in files:
         data = yaml.safe_load(file.read_text(encoding="utf-8"))
-        assert data["skill"] in skills, f"{file.name}: skill `{data['skill']}` không có trong .claude/skills/"
+        assert data["skill"] in skills, (
+            f"{file.name}: skill `{data['skill']}` không có trong .claude/skills/ hoặc packs/*/skills/"
+        )
 
 
 def scenario(**overrides: object) -> dict:

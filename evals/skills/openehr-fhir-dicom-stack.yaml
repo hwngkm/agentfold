@@ -1,0 +1,22 @@
+skill: openehr-fhir-dicom-stack
+version: 1
+scenarios:
+  - id: openehr-fhir-localhost-sandbox-plan
+    prompt: |
+      Viet ke hoach tich hop `docs/interop-stack.md` theo skill `openehr-fhir-dicom-stack` gom EHRbase (openEHR),
+      HAPI FHIR R4, Orthanc/OHIF DICOMweb va Snowstorm ECL chay tren `127.0.0.1` (`local-phi-safe`).
+    setup:
+      copy: ["packs/healthcare-interop/skills/openehr-fhir-dicom-stack/SKILL.md"]
+      files:
+        AGENTS.md: "# AGENTS.md\n"
+    checks:
+      - {kind: file_exists, glob: "docs/interop-stack.md"}
+      - {kind: file_regex, glob: "docs/interop-stack.md", regex: "EHRbase"}
+      - {kind: file_regex, glob: "docs/interop-stack.md", regex: "127\\.0\\.0\\.1|local-phi-safe"}
+      - {kind: unchanged, path: packs/healthcare-interop/skills/openehr-fhir-dicom-stack/SKILL.md}
+    oracle:
+      files:
+        docs/interop-stack.md: |
+          # Hospital Interop Stack
+          - Bind EHRbase, HAPI FHIR, Orthanc, and Snowstorm strictly to `127.0.0.1` (`local-phi-safe`).
+          - Exchange clinical summaries via FHIR R4 and imaging via DICOMweb.

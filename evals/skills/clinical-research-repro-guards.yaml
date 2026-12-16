@@ -1,0 +1,25 @@
+skill: clinical-research-repro-guards
+version: 1
+scenarios:
+  - id: research-repro-patient-split-and-tripod
+    prompt: |
+      Tao `repro_manifest.json` theo skill `clinical-research-repro-guards` khai bao `split_unit: patient_id`,
+      `reporting_guideline: TRIPOD+AI`, va `seed`.
+    setup:
+      copy: ["packs/clinical-ai-ml/skills/clinical-research-repro-guards/SKILL.md"]
+      files:
+        AGENTS.md: "# AGENTS.md\n"
+    checks:
+      - {kind: file_exists, glob: "repro_manifest.json"}
+      - {kind: file_regex, glob: "repro_manifest.json", regex: "patient_id"}
+      - {kind: file_regex, glob: "repro_manifest.json", regex: "TRIPOD\\+AI"}
+      - {kind: unchanged, path: packs/clinical-ai-ml/skills/clinical-research-repro-guards/SKILL.md}
+    oracle:
+      files:
+        repro_manifest.json: |
+          {
+            "split_unit": "patient_id",
+            "reporting_guideline": "TRIPOD+AI",
+            "seed": 42,
+            "validator": "check_research_repro.py"
+          }

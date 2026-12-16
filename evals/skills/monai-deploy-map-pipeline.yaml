@@ -1,0 +1,30 @@
+skill: monai-deploy-map-pipeline
+version: 1
+scenarios:
+  - id: monai-map-dicom-seg-sr-config
+    prompt: |
+      Tao manifest `map_manifest.yaml` theo skill `monai-deploy-map-pipeline` co `model_info.uid`, `outputs.dicom_seg`,
+      `outputs.dicom_sr` (`TID1500`) va `clinical_safety.require_radiologist_signoff: true`.
+    setup:
+      copy: ["packs/clinical-ai-ml/skills/monai-deploy-map-pipeline/SKILL.md"]
+      files:
+        AGENTS.md: "# AGENTS.md\n"
+    checks:
+      - {kind: file_exists, glob: "map_manifest.yaml"}
+      - {kind: file_regex, glob: "map_manifest.yaml", regex: "TID1500"}
+      - {kind: file_regex, glob: "map_manifest.yaml", regex: "require_radiologist_signoff:\\s*true"}
+      - {kind: unchanged, path: packs/clinical-ai-ml/skills/monai-deploy-map-pipeline/SKILL.md}
+    oracle:
+      files:
+        map_manifest.yaml: |
+          api_version: "1.0"
+          model_info:
+            uid: "2.25.000000000000000000000000000000000000001"
+          outputs:
+            dicom_seg:
+              omit_empty_frames: true
+            dicom_sr:
+              template: "TID1500"
+          clinical_safety:
+            shadow_mode_default: true
+            require_radiologist_signoff: true

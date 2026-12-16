@@ -206,3 +206,22 @@ def test_clinical_ai_pack_mcp_integration_complies_with_strict_profiles() -> Non
     mcp_payload = {"mcpServers": mcp_servers}
     for prof in ("vn-pdpl-2025", "healthcare-samd-intl"):
         assert validate_mcp_against_profiles(mcp_payload, profiles, prof) == []
+
+
+def test_monai_map_manifest_validator() -> None:
+    mod = _load_module(
+        "validate_map_manifest",
+        CLINICAL_AI_SKILLS / "monai-deploy-map-pipeline" / "scripts" / "validate_map_manifest.py",
+    )
+    manifest_path = CLINICAL_AI_SKILLS / "monai-deploy-map-pipeline" / "assets" / "map_manifest.yaml"
+    assert mod.validate_map_manifest_file(manifest_path) == []
+
+    bad = {
+        "api_version": "1.0",
+        "model_info": {"uid": "bad-uid"},
+        "clinical_safety": {"require_radiologist_signoff": False},
+    }
+    issues = mod.validate_map_manifest_data(bad)
+    assert any("MAP_MISSING_APPLICATION" in i for i in issues)
+    assert any("MAP_MODEL_INVALID_UID" in i for i in issues)
+    assert any("MAP_SAFETY_SIGNOFF_REQUIRED" in i for i in issues)

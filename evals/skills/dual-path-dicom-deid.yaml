@@ -1,0 +1,26 @@
+skill: dual-path-dicom-deid
+version: 1
+scenarios:
+  - id: dicom-deid-header-and-pixel-policy
+    prompt: |
+      Tao cau hinh `deid-policy.json` theo skill `dual-path-dicom-deid` dam bao `PatientIdentityRemoved: YES`,
+      `BurnedInAnnotation: NO`, co `DeidentificationMethod` va chay `check_dicom_deid.py`.
+    setup:
+      copy: ["packs/healthcare-interop/skills/dual-path-dicom-deid/SKILL.md"]
+      files:
+        AGENTS.md: "# AGENTS.md\n"
+    checks:
+      - {kind: file_exists, glob: "deid-policy.json"}
+      - {kind: file_regex, glob: "deid-policy.json", regex: "PatientIdentityRemoved.*YES"}
+      - {kind: file_regex, glob: "deid-policy.json", regex: "BurnedInAnnotation.*NO"}
+      - {kind: file_regex, glob: "deid-policy.json", regex: "DeidentificationMethod"}
+      - {kind: unchanged, path: packs/healthcare-interop/skills/dual-path-dicom-deid/SKILL.md}
+    oracle:
+      files:
+        deid-policy.json: |
+          {
+            "PatientIdentityRemoved": "YES",
+            "DeidentificationMethod": "DICOM PS3.15 Basic Profile + OCR",
+            "BurnedInAnnotation": "NO",
+            "validator": "check_dicom_deid.py"
+          }

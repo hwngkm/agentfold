@@ -1,0 +1,22 @@
+skill: fhir-to-omop-meds-etl
+version: 1
+scenarios:
+  - id: meds-subject-split-invariants
+    prompt: |
+      Tao ghi chu ETL `docs/meds-etl.md` theo skill `fhir-to-omop-meds-etl` neu ro tach split theo `subject_id`,
+      sap xep thoi gian don dieu va kiem tra bang `validate_meds_dataset.py`.
+    setup:
+      copy: ["packs/clinical-ai-ml/skills/fhir-to-omop-meds-etl/SKILL.md"]
+      files:
+        AGENTS.md: "# AGENTS.md\n"
+    checks:
+      - {kind: file_exists, glob: "docs/meds-etl.md"}
+      - {kind: file_regex, glob: "docs/meds-etl.md", regex: "subject_id"}
+      - {kind: file_regex, glob: "docs/meds-etl.md", regex: "validate_meds_dataset\\.py"}
+      - {kind: unchanged, path: packs/clinical-ai-ml/skills/fhir-to-omop-meds-etl/SKILL.md}
+    oracle:
+      files:
+        docs/meds-etl.md: |
+          # FHIR to OMOP & MEDS ETL
+          - Partition splits strictly by `subject_id` and keep events monotonically ordered within shards.
+          - Validate dataset invariants with `validate_meds_dataset.py`.
