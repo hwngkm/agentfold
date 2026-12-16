@@ -1,0 +1,23 @@
+skill: bhyt-xml130-qd697-mapping
+version: 1
+scenarios:
+  - id: bhyt-separate-invoice-from-claim
+    prompt: |
+      Tao tai lieu anh xa `docs/bhyt-mapping.md` theo skill `bhyt-xml130-qd697-mapping`: tach rieng `Invoice` (12 nhom QD 697)
+      khoi `Claim`/`ExplanationOfBenefit`, bao gom `XML1`, `XML2`, `XML3` va lenh chay `validate_bhyt_xml.py`.
+    setup:
+      copy: ["packs/healthcare-interop/skills/bhyt-xml130-qd697-mapping/SKILL.md"]
+      files:
+        AGENTS.md: "# AGENTS.md\n"
+    checks:
+      - {kind: file_exists, glob: "docs/bhyt-mapping.md"}
+      - {kind: file_regex, glob: "docs/bhyt-mapping.md", regex: "Invoice"}
+      - {kind: file_regex, glob: "docs/bhyt-mapping.md", regex: "validate_bhyt_xml\\.py"}
+      - {kind: unchanged, path: packs/healthcare-interop/skills/bhyt-xml130-qd697-mapping/SKILL.md}
+    oracle:
+      files:
+        docs/bhyt-mapping.md: |
+          # BHYT XML1-XML15 Mapping
+          - Clinical billing maps XML1, XML2, XML3 to FHIR Claim and ExplanationOfBenefit.
+          - Administrative 12-group QD 697 receipts map separately to FHIR Invoice.
+          - Verify with `python packs/healthcare-interop/skills/bhyt-xml130-qd697-mapping/scripts/validate_bhyt_xml.py claim.xml`.

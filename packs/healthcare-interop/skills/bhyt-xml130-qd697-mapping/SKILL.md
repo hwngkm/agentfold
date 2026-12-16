@@ -44,3 +44,5 @@ Keep the clinical core (`hl7.fhir.vn.core.base`) strictly decoupled from insuran
 
 - Maintain versioned `ConceptMap` / mapping tables with provenance for every local HIS code to national XML/FHIR code.
 - Reconcile totals across `XML1`, `XML2`, `XML3`, and `Invoice` in automated tests before cutover, preserving backward compatibility with active BHYT gateway submissions.
+
+- Run `python packs/healthcare-interop/skills/bhyt-xml130-qd697-mapping/scripts/validate_bhyt_xml.py <claim.xml>` to validate required XML1-XML3 tags, QD 697 `MA_NHOM`, and Invoice separation.

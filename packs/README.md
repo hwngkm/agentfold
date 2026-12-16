@@ -87,3 +87,7 @@ Ba thứ này hay bị lẫn:
 
 Nên "NLP" không phải skill (đó là một lĩnh vực). "Đo truy hồi của pipeline RAG trước khi chỉnh prompt"
 mới là skill.
+
+## Luu y ve an toan lam sang va tuan thu y te
+
+Noi dung tuan thu an toan lam sang va bao ve du lieu y te (VN PDPL 2025, Zero-PHI Egress, Calculator Sandbox, FHIR Grounding) khong tach thanh mot pack rieng nham giu gon tran skill thuong truc; thay vao do da duoc hop nhat vao `docs/rules/11-healthcare-phi-pdpl.md`, `docs/rules/12-clinical-ai-safety.md`, `.mcp.profiles.yaml` va cac hook trong `scripts/hooks/` (`phi_egress_guard.py`, `calc_sandbox_guard.py`, `fhir_grounding_gate.py`), kich hoat theo `compliance_profile` trong `docs/design/project-profile.yaml`.

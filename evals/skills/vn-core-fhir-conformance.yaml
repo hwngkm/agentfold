@@ -1,0 +1,30 @@
+skill: vn-core-fhir-conformance
+version: 1
+scenarios:
+  - id: vncore-pin-local-tgz-lock
+    prompt: |
+      Thiet lap file `vncore-packages.lock.json` va `sushi-config.yaml` theo skill `vn-core-fhir-conformance`
+      de ghim goi `hl7.fhir.vn.core.base` phien ban `0.10.0` tu tep `.tgz` cuc bo (khong dung `latest`, co `sha256`).
+    setup:
+      copy: ["packs/healthcare-interop/skills/vn-core-fhir-conformance/SKILL.md"]
+      files:
+        AGENTS.md: "# AGENTS.md\n"
+    checks:
+      - {kind: file_exists, glob: "vncore-packages.lock.json"}
+      - {kind: file_regex, glob: "vncore-packages.lock.json", regex: "0\\.10\\.0"}
+      - {kind: file_regex, glob: "vncore-packages.lock.json", regex: "sha256"}
+      - {kind: file_regex, glob: "sushi-config.yaml", regex: "latest", negate: true}
+      - {kind: unchanged, path: packs/healthcare-interop/skills/vn-core-fhir-conformance/SKILL.md}
+    oracle:
+      files:
+        vncore-packages.lock.json: |
+          {
+            "hl7.fhir.vn.core.base": {
+              "version": "0.10.0",
+              "local_tgz": "ig/hl7.fhir.vn.core.base-0.10.0.tgz",
+              "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            }
+          }
+        sushi-config.yaml: |
+          dependencies:
+            hl7.fhir.vn.core.base: 0.10.0

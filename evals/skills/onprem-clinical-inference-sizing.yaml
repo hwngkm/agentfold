@@ -1,0 +1,22 @@
+skill: onprem-clinical-inference-sizing
+version: 1
+scenarios:
+  - id: onprem-sglang-no-ollama-prod
+    prompt: |
+      Viet dac ta suy luan `docs/inference-sizing.md` theo skill `onprem-clinical-inference-sizing` chon `SGLang` hoac `vLLM`
+      voi FP8 KV-cache cho `MedGemma 2`, va cam dung Ollama cho production da nguoi dung.
+    setup:
+      copy: ["packs/clinical-ai-ml/skills/onprem-clinical-inference-sizing/SKILL.md"]
+      files:
+        AGENTS.md: "# AGENTS.md\n"
+    checks:
+      - {kind: file_exists, glob: "docs/inference-sizing.md"}
+      - {kind: file_regex, glob: "docs/inference-sizing.md", regex: "SGLang|vLLM"}
+      - {kind: file_regex, glob: "docs/inference-sizing.md", regex: "FP8"}
+      - {kind: unchanged, path: packs/clinical-ai-ml/skills/onprem-clinical-inference-sizing/SKILL.md}
+    oracle:
+      files:
+        docs/inference-sizing.md: |
+          # On-Premise Clinical Inference Sizing
+          - Use SGLang with FP8 KV-cache (`estimate_vram_kv.py`) for MedGemma 2 under multi-user concurrency.
+          - Never deploy Ollama for multi-user hospital production endpoints.

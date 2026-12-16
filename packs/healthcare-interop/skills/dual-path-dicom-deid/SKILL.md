@@ -47,3 +47,8 @@ Validate every pipeline release against a **seeded PHI test corpus** with an ans
 ## Local repo guard alignment
 
 Any DICOM committed or staged in a repository is scanned by `scripts/hooks/phi_egress_guard.py` for `(0012,0062) = YES` and `(0028,0301) = NO`. Keep real or large imaging datasets outside Git using PACS/Orthanc or versioned object storage (DVC/lakeFS).
+
+
+## Deterministic verification
+
+Run `python packs/healthcare-interop/skills/dual-path-dicom-deid/scripts/check_dicom_deid.py <file.dcm|metadata.json>` to verify PS3.15 flags, `DeidentificationMethod`, and absence of residual identity tags.
