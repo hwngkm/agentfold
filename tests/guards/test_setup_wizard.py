@@ -16,6 +16,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 import pytest
+import yaml
 
 from scripts import packs as packs_mod
 from scripts import setup_project as sp
@@ -96,3 +97,92 @@ def test_lam_that_dung_o_buoc_loi_va_tu_choi_cay_ban(monkeypatch: pytest.MonkeyP
     ran.clear()
     assert sp.apply(setup, runner=runner) == 1
     assert ran == [], "cây git bẩn thì không chạy bước nào"
+
+
+def test_catalog_co_compliance_recipes_va_mcp_preview() -> None:
+    cat = sp.catalog()
+    assert len(cat["compliance_profiles"]) == 4
+    assert {c["id"] for c in cat["compliance_profiles"]} == {
+        "none",
+        "academic-repro",
+        "vn-pdpl-2025",
+        "healthcare-samd-intl",
+    }
+    assert len(cat["starter_recipes"]) == 5
+    for recipe in cat["starter_recipes"]:
+        validated = sp.validate(
+            {
+                "version": cat["version"],
+                "name": "Du an Mau",
+                "slug": "du-an-mau",
+                "project_type": recipe["project_type"],
+                "team_size": recipe["team_size"],
+                "complexity": recipe["complexity"],
+                "compliance_profile": recipe["compliance_profile"],
+                "packs": recipe["packs"],
+            }
+        )
+        assert validated["compliance_profile"] == recipe["compliance_profile"]
+
+    pack_map = {p["id"]: p for p in cat["packs"]}
+    assert pack_map["healthcare-interop"]["skill_count"] == 4
+    assert pack_map["healthcare-interop"]["mcp_servers"] == [{"name": "langcare-mcp-fhir", "profile": "local-phi-safe"}]
+    assert pack_map["clinical-ai-ml"]["mcp_servers"] == [
+        {"name": "medcalc-python-sandbox", "profile": "local-phi-safe"}
+    ]
+
+
+def test_plan_goi_set_compliance_va_giu_tap_script() -> None:
+    setup = sp.validate(
+        {
+            **GOOD,
+            "complexity": "strict",
+            "compliance_profile": "vn-pdpl-2025",
+            "packs": ["healthcare-interop"],
+        }
+    )
+    steps = sp.plan(setup)
+    argvs = [argv for _label, argv in steps]
+    assert ["scripts/packs.py", "--set-compliance", "vn-pdpl-2025"] in argvs
+    scripts = {argv[0] for argv in argvs}
+    assert scripts <= {"scripts/bootstrap.py", "scripts/generate_team_docs.py", "scripts/packs.py"}
+
+
+def test_packs_set_compliance_giu_nguyen_chu_thich(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    profile_copy = tmp_path / "project-profile.yaml"
+    original = (ROOT / "docs" / "design" / "project-profile.yaml").read_text(encoding="utf-8")
+    profile_copy.write_text(original, encoding="utf-8")
+    monkeypatch.setattr(packs_mod, "PROFILE_PATH", profile_copy)
+
+    packs_mod.write_compliance_profile("vn-pdpl-2025")
+    updated = profile_copy.read_text(encoding="utf-8")
+    assert "compliance_profile: vn-pdpl-2025" in updated
+    assert "# Bo sung tuong thich nguoc cho Khoi B" in updated
+
+
+def test_setup_project_workflow_an_toan_va_khong_noi_suy_input() -> None:
+    wf_path = ROOT / ".github" / "workflows" / "setup-project.yml"
+    assert wf_path.is_file()
+    raw = wf_path.read_text(encoding="utf-8")
+    wf = yaml.safe_load(raw)
+    on_block = wf.get(True, wf.get("on", {}))
+    inputs = on_block["workflow_dispatch"]["inputs"]
+    assert len(inputs) <= 25
+    assert "RUNNER_TEMP" in raw
+    for job in wf["jobs"].values():
+        for step in job.get("steps", []):
+            run_cmd = step.get("run") or ""
+            assert "${{ inputs." not in run_cmd, "khong noi suy truc tiep inputs.* vao run:"
+
+
+def test_setup_project_workflow_options_khop_catalog() -> None:
+    wf = yaml.safe_load((ROOT / ".github" / "workflows" / "setup-project.yml").read_text(encoding="utf-8"))
+    on_block = wf.get(True, wf.get("on", {}))
+    inputs = on_block["workflow_dispatch"]["inputs"]
+    cat = sp.catalog()
+
+    assert inputs["project_type"]["options"] == [t["id"] for t in cat["project_types"]]
+    assert inputs["team_size"]["options"] == cat["team_sizes"]
+    assert inputs["complexity"]["options"] == cat["complexities"]
+    assert inputs["compliance_profile"]["options"] == [c["id"] for c in cat["compliance_profiles"]]
+    assert inputs["starter_recipe"]["options"] == ["custom", *[r["id"] for r in cat["starter_recipes"]]]

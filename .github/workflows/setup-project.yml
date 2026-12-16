@@ -1,0 +1,246 @@
+name: Setup Project (Non-Dev Wizard)
+
+on:
+  workflow_dispatch:
+    inputs:
+      setup_json:
+        description: "Dan JSON 1 dong copy tu wizard/index.html (de trong neu muon dien tung o ben duoi)"
+        required: false
+        default: ""
+        type: string
+      starter_recipe:
+        description: "Mau khoi dau nhanh (chi ap dung khi setup_json de trong)"
+        required: false
+        default: "custom"
+        type: choice
+        options:
+          - custom
+          - web-api-standard
+          - ai-agent-product
+          - vn-digital-health-emr
+          - biomedical-ai-research
+          - clinical-samd-intl
+      project_name:
+        description: "Ten du an (vi du: Phong Kham So)"
+        required: false
+        default: ""
+        type: string
+      project_slug:
+        description: "Slug chu thuong khong dau (vi du: phong-kham-so, de trong de tu tao)"
+        required: false
+        default: ""
+        type: string
+      project_type:
+        description: "Loai du an (dung khi starter_recipe = custom)"
+        required: false
+        default: "api-service"
+        type: choice
+        options:
+          - crud-web-app
+          - api-service
+          - llm-app
+          - ai-product
+          - ml-training
+          - data-pipeline
+          - research
+          - prototype
+      team_size:
+        description: "Quy mo doi ngu"
+        required: false
+        default: "solo"
+        type: choice
+        options:
+          - solo
+          - small
+          - standard
+          - large
+      complexity:
+        description: "Muc do chat che quy trinh"
+        required: false
+        default: "standard"
+        type: choice
+        options:
+          - lite
+          - standard
+          - strict
+      compliance_profile:
+        description: "Ho so bao ve du lieu & tuan thu"
+        required: false
+        default: "none"
+        type: choice
+        options:
+          - none
+          - academic-repro
+          - vn-pdpl-2025
+          - healthcare-samd-intl
+      packs_csv:
+        description: "Cac pack ky nang cach nhau bang dau phay (vi du: healthcare-interop,clinical-ai-ml)"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  setup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+          cache-dependency-path: "requirements*.txt"
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt -r requirements-dev.txt
+
+      - name: Build project-setup.json in RUNNER_TEMP (keep git tree clean)
+        id: cfg
+        env:
+          IN_SETUP_JSON: ${{ inputs.setup_json }}
+          IN_RECIPE: ${{ inputs.starter_recipe }}
+          IN_NAME: ${{ inputs.project_name }}
+          IN_SLUG: ${{ inputs.project_slug }}
+          IN_TYPE: ${{ inputs.project_type }}
+          IN_TEAM: ${{ inputs.team_size }}
+          IN_COMPLEXITY: ${{ inputs.complexity }}
+          IN_COMPLIANCE: ${{ inputs.compliance_profile }}
+          IN_PACKS: ${{ inputs.packs_csv }}
+          REPO_FULL: ${{ github.repository }}
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          import re
+          import sys
+          from pathlib import Path
+
+          sys.path.insert(0, str(Path.cwd()))
+          from scripts.setup_project import catalog  # noqa: E402
+
+          def slugify(text: str) -> str:
+              cleaned = re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
+              if not cleaned or not cleaned[0].isalpha():
+                  cleaned = f"app-{cleaned}" if cleaned else "my-project"
+              cleaned = cleaned[:41].rstrip("-")
+              return cleaned if len(cleaned) >= 3 else f"{cleaned}-app"[:41]
+
+          cat = catalog()
+          recipes = {r["id"]: r for r in cat.get("starter_recipes", [])}
+          raw_json = os.environ.get("IN_SETUP_JSON", "").strip()
+          repo_short = os.environ.get("REPO_FULL", "my-project").split("/")[-1]
+
+          if raw_json:
+              try:
+                  config = json.loads(raw_json)
+              except json.JSONDecodeError as exc:
+                  sys.stderr.write(f"setup_json khong phai JSON hop le: {exc}\n")
+                  raise SystemExit(1)
+              if not isinstance(config, dict):
+                  sys.stderr.write("setup_json phai la mot JSON object.\n")
+                  raise SystemExit(1)
+          else:
+              recipe_id = os.environ.get("IN_RECIPE", "custom").strip()
+              base = recipes.get(recipe_id, {})
+              proj_name = os.environ.get("IN_NAME", "").strip() or repo_short
+              proj_slug = slugify(os.environ.get("IN_SLUG", "").strip() or proj_name)
+              packs_raw = os.environ.get("IN_PACKS", "").strip()
+              packs = (
+                  [p.strip() for p in packs_raw.split(",") if p.strip()]
+                  if packs_raw
+                  else list(base.get("packs", []))
+              )
+              config = {
+                  "version": cat["version"],
+                  "name": proj_name,
+                  "slug": proj_slug,
+                  "project_type": base.get("project_type") or os.environ.get("IN_TYPE", "api-service"),
+                  "team_size": base.get("team_size") or os.environ.get("IN_TEAM", "solo"),
+                  "complexity": base.get("complexity") or os.environ.get("IN_COMPLEXITY", "standard"),
+                  "compliance_profile": base.get("compliance_profile") or os.environ.get("IN_COMPLIANCE", "none"),
+                  "packs": packs,
+              }
+
+          slug = slugify(str(config.get("slug") or repo_short))
+          branch = f"setup/{slug}"
+
+          out_path = Path(os.environ["RUNNER_TEMP"]) / "project-setup.json"
+          out_path.write_text(json.dumps(config, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+          with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as fh:
+              fh.write(f"config_path={out_path.as_posix()}\n")
+              fh.write(f"branch={branch}\n")
+              fh.write(f"slug={slug}\n")
+          PY
+
+      - name: Dry-run setup plan
+        env:
+          CONFIG_PATH: ${{ steps.cfg.outputs.config_path }}
+        run: python scripts/setup_project.py "$CONFIG_PATH"
+
+      - name: Create setup branch and apply configuration
+        env:
+          BRANCH_NAME: ${{ steps.cfg.outputs.branch }}
+          CONFIG_PATH: ${{ steps.cfg.outputs.config_path }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B "$BRANCH_NAME"
+          python scripts/setup_project.py "$CONFIG_PATH" --apply
+
+      - name: Verify generated configuration and healthcare guards
+        run: |
+          python scripts/packs.py --check
+          python scripts/generate_team_docs.py --check
+          pytest tests/guards/healthcare/ tests/guards/research/ tests/guards/test_pack_integrations.py tests/guards/test_mcp_no_secrets.py -q
+
+      - name: Commit, push branch, and open PR (with safe fallback)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH_NAME: ${{ steps.cfg.outputs.branch }}
+          PROJECT_SLUG: ${{ steps.cfg.outputs.slug }}
+          REPO_FULL: ${{ github.repository }}
+          BASE_BRANCH: ${{ github.ref_name }}
+        run: |
+          if [ -z "$(git status --porcelain)" ]; then
+            echo "Khong co thay doi nao can commit (du an da khop cau hinh)." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          git add -A
+          git commit -m "chore(setup): configure project ${PROJECT_SLUG} via Setup Wizard"
+          git push --force-with-lease origin "$BRANCH_NAME"
+
+          COMPARE_URL="https://github.com/${REPO_FULL}/compare/${BASE_BRANCH}...${BRANCH_NAME}?expand=1"
+          PR_BODY="Pull Request nay duoc tao tu dong boi workflow Setup Project (Non-Dev Wizard). Hay kiem tra ket qua CI va bam Merge de ap dung cau hinh vao nhanh chinh."
+
+          if PR_URL=$(gh pr create --base "$BASE_BRANCH" --head "$BRANCH_NAME" --title "chore(setup): initialize ${PROJECT_SLUG}" --body "$PR_BODY" 2>&1); then
+            {
+              echo "## Thiet lap du an hoan tat"
+              echo ""
+              echo "- Nhanh da tao: \`${BRANCH_NAME}\`"
+              echo "- Pull Request: ${PR_URL}"
+              echo "- Buoc tiep theo: mo Pull Request tren, doi CI bao xanh va bam **Merge pull request**."
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            {
+              echo "## Da day nhanh cau hinh thanh cong (can 1 buoc tao PR thu cong)"
+              echo ""
+              echo "GitHub mac dinh tat quyen tu tao PR cua Actions tren kho moi tao tu template."
+              echo ""
+              echo "- Nhanh da tao: \`${BRANCH_NAME}\`"
+              echo "- Bam vao lien ket sau de tao va gop Pull Request ngay: [Tao Pull Request cho ${PROJECT_SLUG}](${COMPARE_URL})"
+              echo ""
+              echo "(Tuy chon: vao Settings > Actions > General > Workflow permissions va bat 'Allow GitHub Actions to create and approve pull requests' cho cac lan sau.)"
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi

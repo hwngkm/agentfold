@@ -67,6 +67,12 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
 .tabs button[aria-selected="true"] { background: var(--accent-soft); border-color: var(--accent); font-weight: 600; }
 ol.steps-list { padding-left: 1.2rem; }
 ol.steps-list li { margin-bottom: .5rem; }
+.recipes { display: grid; grid-template-columns: repeat(auto-fit, minmax(12.5rem, 1fr)); gap: .55rem; margin: .4rem 0 .85rem; }
+.recipe-btn { text-align: left; padding: .65rem .75rem; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); min-height: auto; }
+.recipe-btn[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+.recipe-btn strong { display: block; font-size: .95rem; }
+.recipe-btn span { display: block; font-size: .82rem; color: var(--muted); font-weight: 400; margin-top: .15rem; }
+.tab-panel[hidden] { display: none; }
 @media (max-width: 480px) { th { width: 40%; } section.step { padding: 1rem; } }
 </style>
 </head>
@@ -82,6 +88,10 @@ ol.steps-list li { margin-bottom: .5rem; }
 
   <section class="step" data-step="0" aria-labelledby="s0">
     <h2 id="s0">1. Dự án của bạn tên gì?</h2>
+    <p class="field" style="margin-bottom:.25rem">Mẫu khởi đầu nhanh (tuỳ chọn)</p>
+    <p class="hint" style="margin-bottom:.4rem">Chọn một mẫu gần đúng để điền sẵn mục đích, mức bảo vệ dữ liệu và bộ kỹ năng ở các bước sau.</p>
+    <div class="recipes" id="recipes"></div>
+    <div id="recipeNote"></div>
     <label class="field" for="name">Tên dự án</label>
     <input type="text" id="name" maxlength="80" autocomplete="off" placeholder="Ví dụ: Trợ lý kho thuốc">
     <p class="hint">Tên hiển thị, có dấu thoải mái.</p>
@@ -111,12 +121,13 @@ ol.steps-list li { margin-bottom: .5rem; }
   </section>
 
   <section class="step" data-step="2" aria-labelledby="s2" hidden>
-    <h2 id="s2">3. Ai cùng làm?</h2>
+    <h2 id="s2">3. Ai cùng làm &amp; mức bảo vệ dữ liệu</h2>
     <fieldset class="choices" id="people"><legend class="field">Bao nhiêu người (không tính AI) cùng chịu trách nhiệm?</legend></fieldset>
-    <fieldset class="choices" id="sensitive" style="margin-top:1rem">
-      <legend class="field">Dự án có đụng tới dữ liệu nhạy cảm không?</legend>
-      <p class="hint">Ví dụ: sức khoẻ, tài chính, giấy tờ tuỳ thân, dữ liệu trẻ em. Có thì cần quy trình duyệt chặt hơn.</p>
+    <fieldset class="choices" id="compliance" style="margin-top:1rem">
+      <legend class="field">Mức độ bảo vệ dữ liệu &amp; tuân thủ (compliance_profile)</legend>
+      <p class="hint">Chọn hồ sơ phù hợp với dữ liệu dự án (y tế VN, nghiên cứu AI hay phần mềm thường).</p>
     </fieldset>
+    <div id="complianceNote"></div>
     <div id="teamNote"></div>
     <p class="error" id="err2" role="alert"></p>
   </section>
@@ -129,26 +140,51 @@ ol.steps-list li { margin-bottom: .5rem; }
 
   <section class="step" data-step="4" aria-labelledby="s4" hidden>
     <h2 id="s4">5. Bộ kỹ năng cho AI</h2>
-    <p class="hint">Đã chọn sẵn theo loại dự án. Mỗi bộ thêm hướng dẫn mà trợ lý AI phải đọc ở mọi phiên — chỉ bật cái thật sự cần.</p>
+    <p class="hint">Đã chọn sẵn theo loại dự án hoặc mẫu khởi đầu. Mỗi bộ thêm hướng dẫn mà trợ lý AI đọc ở mọi phiên - chỉ bật cái thật sự cần.</p>
+    <div id="packBudget"></div>
     <fieldset class="choices" id="packs"><legend class="hint">Bộ kỹ năng</legend></fieldset>
   </section>
 
   <section class="step" data-step="5" aria-labelledby="s5" hidden>
-    <h2 id="s5">6. Xem lại và tạo cấu hình</h2>
+    <h2 id="s5">6. Xem lại và áp dụng cấu hình</h2>
     <table><tbody id="summary"></tbody></table>
-    <button class="primary" id="download" type="button">Tải tệp project-setup.json</button>
-    <h2 style="margin-top:1.5rem">Chạy trên máy có mã dự án</h2>
-    <p class="hint">Đặt tệp vừa tải vào thư mục dự án, rồi mở cửa sổ dòng lệnh tại đó.</p>
-    <div class="tabs" role="tablist" aria-label="Hệ điều hành">
-      <button type="button" role="tab" id="tab-win" aria-selected="true">Windows (PowerShell)</button>
-      <button type="button" role="tab" id="tab-unix" aria-selected="false">macOS / Linux</button>
+    <div class="tabs" role="tablist" aria-label="Cách áp dụng cấu hình">
+      <button type="button" role="tab" id="tab-apply-gh" aria-selected="true">1. Chạy ngay trên GitHub (Không cần cài đặt)</button>
+      <button type="button" role="tab" id="tab-apply-ai" aria-selected="false">2. Nhờ AI IDE tự chạy</button>
+      <button type="button" role="tab" id="tab-apply-cli" aria-selected="false">3. Chạy lệnh trên máy (Dev CLI)</button>
     </div>
-    <ol class="steps-list">
-      <li>Xem trước — chưa đổi gì:<pre id="cmdPreview"></pre></li>
-      <li>Làm thật (cần cây git sạch, để mọi thay đổi xem lại và hoàn tác được):<pre id="cmdApply"></pre></li>
-    </ol>
-    <button type="button" id="copy">Sao chép các lệnh</button> <span id="copied" role="status"></span>
-    <p class="note ok">An toàn: tệp chỉ chứa lựa chọn của bạn — không mật khẩu, không khoá. Lệnh đầu tiên chỉ in kế hoạch.
+
+    <div class="tab-panel" id="panel-apply-gh">
+      <p class="hint">Dành cho người dùng chỉ dùng trình duyệt sau khi bấm <strong>Use this template</strong> trên GitHub.</p>
+      <button class="primary" id="copyJson" type="button">Copy JSON 1 dòng</button> <span id="copiedJson" role="status"></span>
+      <ol class="steps-list">
+        <li>Mở kho GitHub vừa tạo từ template của bạn.</li>
+        <li>Vào tab <strong>Actions</strong> -&gt; chọn <strong>Setup Project (Non-Dev Wizard)</strong> -&gt; bấm <strong>Run workflow</strong>.</li>
+        <li>Dán chuỗi JSON vừa copy vào ô <code>setup_json</code> rồi chạy; sau đó mở Pull Request (hoặc bấm link ở trang Summary) và bấm <strong>Merge pull request</strong>.</li>
+      </ol>
+    </div>
+
+    <div class="tab-panel" id="panel-apply-ai" hidden>
+      <p class="hint">Dán đoạn chỉ thị dưới đây vào khung chat của Antigravity, Claude Code, Cursor, Codex hoặc Gemini CLI để AI tự chạy giúp.</p>
+      <button class="primary" id="copyPrompt" type="button">Copy Prompt cho AI Agent</button> <span id="copiedPrompt" role="status"></span>
+      <pre id="aiPromptPreview"></pre>
+    </div>
+
+    <div class="tab-panel" id="panel-apply-cli" hidden>
+      <button class="primary" id="download" type="button">Tải tệp project-setup.json</button>
+      <p class="hint">Đặt tệp vừa tải vào thư mục tạm ngoài cây git (vd. <code>Downloads/project-setup.json</code>) để giữ cây git sạch trước khi chạy <code>--apply</code>.</p>
+      <div class="tabs" role="tablist" aria-label="Hệ điều hành">
+        <button type="button" role="tab" id="tab-win" aria-selected="true">Windows (PowerShell)</button>
+        <button type="button" role="tab" id="tab-unix" aria-selected="false">macOS / Linux</button>
+      </div>
+      <ol class="steps-list">
+        <li>Xem trước - chưa đổi gì:<pre id="cmdPreview"></pre></li>
+        <li>Làm thật (cần cây git sạch, để mọi thay đổi xem lại và hoàn tác được):<pre id="cmdApply"></pre></li>
+      </ol>
+      <button type="button" id="copy">Sao chép các lệnh</button> <span id="copied" role="status"></span>
+    </div>
+
+    <p class="note ok">An toàn: tệp chỉ chứa lựa chọn của bạn - không mật khẩu, không khoá. Lệnh đầu tiên chỉ in kế hoạch.
       Không ưng kết quả: <code>git checkout -- . &amp;&amp; git clean -fd</code> đưa mọi thứ về như cũ.</p>
   </section>
 
@@ -195,10 +231,59 @@ ol.steps-list li { margin-bottom: .5rem; }
   "standard",
   "strict"
  ],
+ "compliance_profiles": [
+  {
+   "guards": [
+    "Chan PHI truc tiep trong repo",
+    "Cho phep MCP cong khai va cloud LLM"
+   ],
+   "id": "none",
+   "label": "Thong thuong (none)",
+   "summary": "Du an phan mem thong thuong; van chan CCCD/BHYT/DICOM ro ri trong repo nhung cho phep LLM/MCP cong khai."
+  },
+  {
+   "guards": [
+    "Chan PHI trong repo",
+    "Chong ro ri chia tap nghien cuu",
+    "Kiem tra manifest tai lap & MEDS"
+   ],
+   "id": "academic-repro",
+   "label": "Nghien cuu AI & Tai lap khoa hoc (academic-repro)",
+   "summary": "Bat buoc kiem tra chong ro ri chia tap theo patient_id/site_id, manifest tai lap va danh muc bao cao khoa hoc."
+  },
+  {
+   "guards": [
+    "Zero-PHI Egress (chan cloud LLM & shell egress)",
+    "Phan tang MCP (local-phi-safe vs public-research-only)",
+    "Bat buoc hop cat Python tinh lieu & cong ghi FHIR"
+   ],
+   "id": "vn-pdpl-2025",
+   "label": "Y te so Viet Nam (vn-pdpl-2025)",
+   "summary": "Ap dung Zero-PHI Egress theo Luat 91/2025/QH15 & TT 13/2025/TT-BYT: chan gui PHI ra LLM ngoai lanh tho, bat buoc hop cat tinh lieu va xac nhan bac si."
+  },
+  {
+   "guards": [
+    "Chi cho phep MCP local-phi-safe",
+    "Chan tuyet doi cloud LLM & egress ngoai",
+    "Bat buoc hop cat tinh lieu, cong ghi FHIR & chong ro ri nghien cuu"
+   ],
+   "id": "healthcare-samd-intl",
+   "label": "Phan mem Y te quoc te SaMD (healthcare-samd-intl)",
+   "summary": "Muc nghiem ngat nhat (IEC 62304 / ISO 14971 / EU AI Act / VN PDPL): chi cho phep MCP cuc bo local-phi-safe."
+  }
+ ],
+ "core_skill_count": 7,
  "packs": [
   {
    "id": "backend",
    "label": "Backend / API",
+   "mcp_servers": [
+    {
+     "name": "context7",
+     "profile": "unclassified"
+    }
+   ],
+   "skill_count": 3,
    "skills": [
     "api-contract",
     "db-migration",
@@ -212,6 +297,8 @@ ol.steps-list li { margin-bottom: .5rem; }
   {
    "id": "product-design",
    "label": "Thiết kế sản phẩm (sơ đồ, bảng cấu trúc, bản mẫu)",
+   "mcp_servers": [],
+   "skill_count": 4,
    "skills": [
     "diagram-roadmap",
     "data-model",
@@ -227,6 +314,13 @@ ol.steps-list li { margin-bottom: .5rem; }
   {
    "id": "frontend",
    "label": "Frontend / UI",
+   "mcp_servers": [
+    {
+     "name": "playwright",
+     "profile": "unclassified"
+    }
+   ],
+   "skill_count": 3,
    "skills": [
     "ui-component",
     "design-system",
@@ -241,6 +335,8 @@ ol.steps-list li { margin-bottom: .5rem; }
   {
    "id": "data",
    "label": "Dữ liệu",
+   "mcp_servers": [],
+   "skill_count": 3,
    "skills": [
     "data-ingest",
     "data-quality",
@@ -253,6 +349,13 @@ ol.steps-list li { margin-bottom: .5rem; }
   {
    "id": "testing",
    "label": "Kiểm thử",
+   "mcp_servers": [
+    {
+     "name": "playwright",
+     "profile": "unclassified"
+    }
+   ],
+   "skill_count": 4,
    "skills": [
     "test-strategy",
     "tdd-loop",
@@ -267,6 +370,13 @@ ol.steps-list li { margin-bottom: .5rem; }
   {
    "id": "ai-llm",
    "label": "Ứng dụng LLM",
+   "mcp_servers": [
+    {
+     "name": "context7",
+     "profile": "unclassified"
+    }
+   ],
+   "skill_count": 5,
    "skills": [
     "prompt-io",
     "rag",
@@ -281,6 +391,13 @@ ol.steps-list li { margin-bottom: .5rem; }
   {
    "id": "ai-product",
    "label": "Sản phẩm AI hoàn chỉnh (agent, công cụ, phát hành)",
+   "mcp_servers": [
+    {
+     "name": "context7",
+     "profile": "unclassified"
+    }
+   ],
+   "skill_count": 5,
    "skills": [
     "agent-architecture",
     "tool-design",
@@ -297,6 +414,8 @@ ol.steps-list li { margin-bottom: .5rem; }
   {
    "id": "research",
    "label": "Nghiên cứu",
+   "mcp_servers": [],
+   "skill_count": 6,
    "skills": [
     "literature-review",
     "experiment-design",
@@ -313,6 +432,8 @@ ol.steps-list li { margin-bottom: .5rem; }
   {
    "id": "ml-dl",
    "label": "Huấn luyện ML/DL",
+   "mcp_servers": [],
+   "skill_count": 4,
    "skills": [
     "experiment-tracking",
     "train-eval",
@@ -326,6 +447,13 @@ ol.steps-list li { margin-bottom: .5rem; }
   {
    "id": "ops",
    "label": "CI/CD và vận hành",
+   "mcp_servers": [
+    {
+     "name": "github",
+     "profile": "unclassified"
+    }
+   ],
+   "skill_count": 5,
    "skills": [
     "ci-pipeline",
     "deploy-gate",
@@ -344,6 +472,17 @@ ol.steps-list li { margin-bottom: .5rem; }
   {
    "id": "infra",
    "label": "Hạ tầng",
+   "mcp_servers": [
+    {
+     "name": "terraform",
+     "profile": "unclassified"
+    },
+    {
+     "name": "container-use",
+     "profile": "unclassified"
+    }
+   ],
+   "skill_count": 5,
    "skills": [
     "container-image",
     "compose-stack",
@@ -362,6 +501,8 @@ ol.steps-list li { margin-bottom: .5rem; }
   {
    "id": "review-audit",
    "label": "Kiểm định và phản biện (audit, bảo mật, tranh luận)",
+   "mcp_servers": [],
+   "skill_count": 3,
    "skills": [
     "project-audit",
     "security-audit",
@@ -377,6 +518,8 @@ ol.steps-list li { margin-bottom: .5rem; }
   {
    "id": "market",
    "label": "Nghiên cứu thị trường",
+   "mcp_servers": [],
+   "skill_count": 2,
    "skills": [
     "market-research",
     "competitor-analysis"
@@ -388,6 +531,13 @@ ol.steps-list li { margin-bottom: .5rem; }
   {
    "id": "healthcare-interop",
    "label": "Liên thông Y tế & Y tế Số Việt Nam (FHIR, BHYT, openEHR, DICOMweb)",
+   "mcp_servers": [
+    {
+     "name": "langcare-mcp-fhir",
+     "profile": "local-phi-safe"
+    }
+   ],
+   "skill_count": 4,
    "skills": [
     "vn-core-fhir-conformance",
     "bhyt-xml130-qd697-mapping",
@@ -403,6 +553,13 @@ ol.steps-list li { margin-bottom: .5rem; }
   {
    "id": "clinical-ai-ml",
    "label": "Suy luận AI Lâm sàng, MONAI MAP & Lưới canh Nghiên cứu",
+   "mcp_servers": [
+    {
+     "name": "medcalc-python-sandbox",
+     "profile": "local-phi-safe"
+    }
+   ],
+   "skill_count": 4,
    "skills": [
     "onprem-clinical-inference-sizing",
     "monai-deploy-map-pipeline",
@@ -513,6 +670,70 @@ ol.steps-list li { margin-bottom: .5rem; }
    "packs": []
   }
  ],
+ "starter_recipes": [
+  {
+   "complexity": "standard",
+   "compliance_profile": "none",
+   "id": "web-api-standard",
+   "label": "Web / API tieu chuan",
+   "packs": [],
+   "project_type": "api-service",
+   "summary": "Dich vu backend hoac web app thong thuong, quy trinh tieu chuan.",
+   "team_size": "solo"
+  },
+  {
+   "complexity": "standard",
+   "compliance_profile": "none",
+   "id": "ai-agent-product",
+   "label": "San pham AI / Multi-Agent",
+   "packs": [
+    "ai-llm",
+    "ai-product"
+   ],
+   "project_type": "ai-product",
+   "summary": "Ung dung AI/Agent co cong cu, eval va quy trinh phat hanh.",
+   "team_size": "small"
+  },
+  {
+   "complexity": "strict",
+   "compliance_profile": "vn-pdpl-2025",
+   "id": "vn-digital-health-emr",
+   "label": "Y te so / EMR / BHYT-FHIR VN",
+   "packs": [
+    "healthcare-interop"
+   ],
+   "project_type": "api-service",
+   "summary": "He thong lien thong VN Core FHIR IG, XML 130/QD 697 va Zero-PHI VN.",
+   "team_size": "standard"
+  },
+  {
+   "complexity": "standard",
+   "compliance_profile": "academic-repro",
+   "id": "biomedical-ai-research",
+   "label": "Nghien cuu AI Y sinh / Chan doan hinh anh",
+   "packs": [
+    "clinical-ai-ml",
+    "research",
+    "ml-dl"
+   ],
+   "project_type": "research",
+   "summary": "Nghien cuu mo hinh lam sang, MONAI MAP, OMOP/MEDS va bao cao TRIPOD+AI.",
+   "team_size": "solo"
+  },
+  {
+   "complexity": "strict",
+   "compliance_profile": "healthcare-samd-intl",
+   "id": "clinical-samd-intl",
+   "label": "Phan mem Y te chuan Quoc te (SaMD)",
+   "packs": [
+    "healthcare-interop",
+    "clinical-ai-ml"
+   ],
+   "project_type": "ai-product",
+   "summary": "Tich hop ca lien thong FHIR/DICOM lan AI lam sang duoi ho so nghiem ngat nhat.",
+   "team_size": "standard"
+  }
+ ],
  "team_sizes": [
   "solo",
   "small",
@@ -534,7 +755,7 @@ const PEOPLE = [
   { id: "standard", label: "3–5 người", help: "Mỗi người một mảng chính." },
   { id: "large", label: "6 người trở lên", help: "Có người lo riêng bảo mật." },
 ];
-const state = { step: 0, name: "", slug: "", slugTouched: false, type: "", team: "", sensitive: "", tools: [], packs: [],
+const state = { step: 0, recipe: "", name: "", slug: "", slugTouched: false, type: "", team: "", compliance: "none", tools: [], packs: [],
   design: { on: false, primary: "#0f766e", background: "#ffffff", text: "#0f172a" } };
 
 const $ = (id) => document.getElementById(id);
@@ -561,7 +782,7 @@ function choice(group, type, value, title, help, checked, extra) {
 }
 
 function complexity() {
-  if (state.sensitive === "yes") return "strict";
+  if (state.compliance === "vn-pdpl-2025" || state.compliance === "healthcare-samd-intl") return "strict";
   if (state.type === "prototype") return "lite";
   return "standard";
 }
@@ -574,28 +795,52 @@ function render() {
   document.querySelectorAll("section.step").forEach((s) => { s.hidden = Number(s.dataset.step) !== state.step; });
   $("back").disabled = state.step === 0;
   $("next").hidden = state.step === STEPS.length - 1;
-  if (state.step === 2) renderTeamNote();
+  if (state.step === 2) { renderComplianceNote(); renderTeamNote(); }
   if (state.step === 4) renderPacks();
   if (state.step === 5) renderSummary();
   const heading = document.querySelector(`section.step[data-step="${state.step}"] h2`);
   if (heading) { heading.tabIndex = -1; heading.focus({ preventScroll: false }); }
 }
 
+function applyRecipe(r) {
+  state.recipe = r.id;
+  state.type = r.project_type;
+  state.team = r.team_size;
+  state.compliance = r.compliance_profile || "none";
+  state.packs = [...(r.packs || [])];
+  document.querySelectorAll('input[name="type"]').forEach((x) => { x.checked = x.value === state.type; });
+  document.querySelectorAll('input[name="team"]').forEach((x) => { x.checked = x.value === state.team; });
+  document.querySelectorAll('input[name="compliance"]').forEach((x) => { x.checked = x.value === state.compliance; });
+  document.querySelectorAll('#recipes .recipe-btn').forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.recipe === r.id)));
+  $("recipeNote").replaceChildren(
+    el("p", { class: "note ok", text: `Đã nạp mẫu "${r.label}" (${r.project_type}, ${r.team_size}, ${state.compliance}). Bạn vẫn chỉnh lại được ở các bước sau.` })
+  );
+}
+
 function buildStatic() {
+  const recipesBox = $("recipes");
+  recipesBox.replaceChildren(...(CAT.starter_recipes || []).map((r) => {
+    const btn = el("button", { type: "button", class: "recipe-btn", "aria-pressed": "false", "data-recipe": r.id },
+      el("strong", { text: r.label }), el("span", { text: r.summary }));
+    btn.addEventListener("click", () => applyRecipe(r));
+    return btn;
+  }));
   $("types").append(...CAT.project_types.map((t) => choice("type", "radio", t.id, t.label, t.help, false)));
   $("people").append(...PEOPLE.map((p) => choice("team", "radio", p.id, p.label, p.help, false)));
-  $("sensitive").append(
-    choice("sensitive", "radio", "no", "Không", "Dữ liệu thường, công khai hoặc nội bộ.", false),
-    choice("sensitive", "radio", "yes", "Có", "Quy trình duyệt chặt hơn: thêm bước kiểm bảo mật cho thay đổi quan trọng.", false));
-  $("tools").append(...Object.entries(CAT.agent_tools).map(([id, help]) => choice("tool", "checkbox", id, help.split(" — ")[0], help.split(" — ")[1] || "", false)));
+  $("compliance").append(...(CAT.compliance_profiles || []).map((c) =>
+    choice("compliance", "radio", c.id, c.label, c.summary, c.id === state.compliance)));
+  $("tools").append(...Object.entries(CAT.agent_tools).map(([id, help]) => choice("tool", "checkbox", id, help.split(" - ")[0].split(" \u2014 ")[0], help.split(" \u2014 ")[1] || "", false)));
   document.addEventListener("change", (e) => {
     const t = e.target;
     if (t.name === "type") { state.type = t.value; state.packs = [...(CAT.project_types.find((x) => x.id === t.value)?.packs || [])]; }
     if (t.name === "team") state.team = t.value;
-    if (t.name === "sensitive") state.sensitive = t.value;
+    if (t.name === "compliance") state.compliance = t.value;
     if (t.name === "tool") state.tools = [...document.querySelectorAll('input[name="tool"]:checked')].map((x) => x.value);
-    if (t.name === "pack") state.packs = [...document.querySelectorAll('input[name="pack"]:checked')].map((x) => x.value);
-    if (state.step === 2) renderTeamNote();
+    if (t.name === "pack") {
+      state.packs = [...document.querySelectorAll('input[name="pack"]:checked')].map((x) => x.value);
+      if (state.step === 4) renderPackBudget();
+    }
+    if (state.step === 2) { renderComplianceNote(); renderTeamNote(); }
   });
   $("name").addEventListener("input", (e) => {
     state.name = e.target.value;
@@ -609,13 +854,41 @@ function buildStatic() {
   renderDesign();
 }
 
+function renderComplianceNote() {
+  const box = $("complianceNote");
+  const item = (CAT.compliance_profiles || []).find((c) => c.id === state.compliance);
+  if (!item) { box.replaceChildren(); return; }
+  const isStrict = state.compliance === "vn-pdpl-2025" || state.compliance === "healthcare-samd-intl";
+  box.replaceChildren(el("p", {
+    class: isStrict ? "note" : "note ok",
+    text: `Hồ sơ ${item.id}: ${(item.guards || []).join("; ")}.`,
+  }));
+}
+
 function renderTeamNote() {
   const box = $("teamNote");
-  if (!state.team || !state.sensitive) { box.replaceChildren(); return; }
+  if (!state.team) { box.replaceChildren(); return; }
   const levelText = { lite: "nhẹ (thử nghiệm)", standard: "tiêu chuẩn", strict: "chặt (dữ liệu nhạy cảm)" }[complexity()];
   box.replaceChildren(teamValid()
     ? el("p", { class: "note ok", text: `Quy trình duyệt: ${levelText}.` })
-    : el("p", { class: "note", text: `Đội cỡ này chưa đủ người cho quy trình ${levelText}: mỗi thay đổi quan trọng cần đủ người duyệt khác người viết ra nó. Các mức dùng được với đội này: ${(CAT.compatible[state.team] || []).join(", ")}. Hãy chọn đội lớn hơn, hoặc nhờ thêm người duyệt trước khi bắt đầu.` }));
+    : el("p", { class: "note", text: `Đội cỡ này chưa đủ người cho quy trình ${levelText}: mỗi thay đổi quan trọng cần đủ người duyệt khác người viết ra nó. Các mức dùng được với đội này: ${(CAT.compatible[state.team] || []).join(", ")}. Hãy chọn đội lớn hơn, hoặc đổi hồ sơ tuân thủ.` }));
+}
+
+function renderPackBudget() {
+  const box = $("packBudget");
+  const coreCount = Number(CAT.core_skill_count || 7);
+  const selectedPacks = CAT.packs.filter((p) => state.packs.includes(p.id));
+  const packSkills = selectedPacks.reduce((acc, p) => acc + Number(p.skill_count || (p.skills || []).length), 0);
+  const total = coreCount + packSkills;
+  const mcps = [];
+  selectedPacks.forEach((p) => {
+    (p.mcp_servers || []).forEach((m) => mcps.push(`${m.name} [${m.profile}]`));
+  });
+  const mcpText = mcps.length ? ` Kết nối MCP sẽ ghi vào .mcp.json: ${mcps.join(", ")}.` : " Không thêm máy chủ MCP mới.";
+  box.replaceChildren(el("p", {
+    class: total > 25 ? "note" : "note ok",
+    text: `Dự toán ngữ cảnh: ${coreCount} skill lõi + ${packSkills} skill từ pack = ${total} skill.${total > 25 ? " Khuyến nghị giữ gọn <= 25 skill." : ""}${mcpText}`,
+  }));
 }
 
 function renderPacks() {
@@ -623,13 +896,15 @@ function renderPacks() {
   box.querySelectorAll("label").forEach((n) => n.remove());
   const suggested = new Set(CAT.project_types.find((x) => x.id === state.type)?.packs || []);
   box.append(...CAT.packs.map((p) => choice("pack", "checkbox", p.id, p.label,
-    `Kỹ năng: ${p.skills.join(", ")}${p.tools.length ? ` · Công cụ đi kèm: ${p.tools.join(", ")}` : ""}`,
+    `Kỹ năng (${p.skill_count || p.skills.length}): ${p.skills.join(", ")}${p.tools.length ? ` | Công cụ đi kèm: ${p.tools.join(", ")}` : ""}`,
     state.packs.includes(p.id), suggested.has(p.id) ? el("span", { class: "tag", text: "gợi ý" }) : null)));
+  renderPackBudget();
 }
 
 function setupObject() {
   const s = { version: CAT.version, name: state.name.trim(), slug: state.slug, project_type: state.type,
-    team_size: state.team, complexity: complexity(), packs: [...state.packs].sort(), agent_tools: state.tools };
+    team_size: state.team, complexity: complexity(), compliance_profile: state.compliance || "none",
+    packs: [...state.packs].sort(), agent_tools: state.tools };
   if (state.design.on) {
     s.design = { primary: state.design.primary, background: state.design.background, text: state.design.text };
   }
@@ -656,23 +931,50 @@ function renderDesign() {
 }
 
 let os = "win";
+let applyMode = "gh";
+
+function buildAgentPrompt(s) {
+  const jsonText = JSON.stringify(s, null, 2);
+  return [
+    "Hay cau hinh du an agentfold theo JSON duoi day (giu cay git sach truoc khi --apply):",
+    "1. Luu noi dung JSON vao mot tep tam ngoai thu muc repo (vi du trong %TEMP% hoac /tmp/project-setup.json).",
+    "2. Chay xem truoc: python scripts/setup_project.py <duong_dan_json>",
+    "3. Chay ap dung that: python scripts/setup_project.py <duong_dan_json> --apply",
+    "4. Kiem tra lai: python scripts/ci_local.py --fast",
+    "",
+    "```json",
+    jsonText,
+    "```",
+  ].join("\n");
+}
+
+function renderApplyMode() {
+  for (const mode of ["gh", "ai", "cli"]) {
+    $(`tab-apply-${mode}`).setAttribute("aria-selected", String(applyMode === mode));
+    $(`panel-apply-${mode}`).hidden = applyMode !== mode;
+  }
+}
+
 function renderSummary() {
   const s = setupObject();
   const typeLabel = CAT.project_types.find((t) => t.id === s.project_type)?.label || s.project_type;
   const people = PEOPLE.find((p) => p.id === s.team_size)?.label || s.team_size;
-  const level = { lite: "Nhẹ — thử nghiệm", standard: "Tiêu chuẩn", strict: "Chặt — dữ liệu nhạy cảm" }[s.complexity];
-  const toolNames = s.agent_tools.map((t) => (CAT.agent_tools[t] || t).split(" — ")[0]);
+  const level = { lite: "Nhẹ - thử nghiệm", standard: "Tiêu chuẩn", strict: "Chặt - dữ liệu nhạy cảm" }[s.complexity];
+  const compLabel = (CAT.compliance_profiles || []).find((c) => c.id === s.compliance_profile)?.label || s.compliance_profile;
+  const toolNames = s.agent_tools.map((t) => (CAT.agent_tools[t] || t).split(" - ")[0].split(" \u2014 ")[0]);
   const packNames = s.packs.map((p) => CAT.packs.find((x) => x.id === p)?.label || p);
   const rows = [["Tên", `${s.name} (${s.slug})`], ["Mục đích", typeLabel], ["Đội", people],
-    ["Mức duyệt", level], ["Công cụ AI", toolNames.join(", ") || "chưa chọn"],
-    ["Bộ kỹ năng", packNames.join(" · ") || "chỉ bộ lõi"],
-    ["Màu giao diện", s.design ? `Chính ${s.design.primary} · nền ${s.design.background} · chữ ${s.design.text}` : "không tạo DESIGN.md"]];
+    ["Mức duyệt", level], ["Hồ sơ tuân thủ", compLabel], ["Công cụ AI", toolNames.join(", ") || "chưa chọn"],
+    ["Bộ kỹ năng", packNames.join(", ") || "chỉ bộ lõi"],
+    ["Màu giao diện", s.design ? `Chính ${s.design.primary}, nền ${s.design.background}, chữ ${s.design.text}` : "không tạo DESIGN.md"]];
   $("summary").replaceChildren(...rows.map(([k, v]) => el("tr", {}, el("th", { scope: "row", text: k }), el("td", { text: v }))));
+  $("aiPromptPreview").textContent = buildAgentPrompt(s);
   const py = os === "win" ? "python" : "python3";
   $("cmdPreview").textContent = `${py} scripts/setup_project.py project-setup.json`;
   $("cmdApply").textContent = `${py} scripts/setup_project.py project-setup.json --apply`;
   $("tab-win").setAttribute("aria-selected", String(os === "win"));
   $("tab-unix").setAttribute("aria-selected", String(os === "unix"));
+  renderApplyMode();
 }
 
 function validateStep() {
@@ -680,20 +982,42 @@ function validateStep() {
   let msg = "";
   if (state.step === 0) {
     if (state.name.trim().length < 2) msg = "Hãy nhập tên dự án (ít nhất 2 ký tự).";
-    else if (!SLUG_OK.test(state.slug)) msg = "Tên viết liền cần 3–41 ký tự: chữ thường không dấu, số, gạch nối, bắt đầu bằng chữ.";
-    else if (state.design.on && !designOk()) msg = "Màu chữ và màu nền chưa đủ tương phản (cần ít nhất 4,5:1) — xem gợi ý ở mục màu.";
+    else if (!SLUG_OK.test(state.slug)) msg = "Tên viết liền cần 3-41 ký tự: chữ thường không dấu, số, gạch nối, bắt đầu bằng chữ.";
+    else if (state.design.on && !designOk()) msg = "Màu chữ và màu nền chưa đủ tương phản (cần ít nhất 4,5:1) - xem gợi ý ở mục màu.";
   }
   if (state.step === 1 && !state.type) msg = "Hãy chọn một mục đích.";
   if (state.step === 2) {
-    if (!state.team || !state.sensitive) msg = "Hãy trả lời cả hai câu hỏi.";
-    else if (!teamValid()) msg = "Lựa chọn hiện tại chưa đủ người duyệt — xem ghi chú ở trên.";
+    if (!state.team || !state.compliance) msg = "Hãy chọn cỡ đội và hồ sơ tuân thủ.";
+    else if (!teamValid()) msg = "Lựa chọn hiện tại chưa đủ người duyệt - xem ghi chú ở trên.";
   }
   if (errs[state.step]) $(errs[state.step]).textContent = msg;
   return !msg;
 }
 
+async function copyText(text, statusId) {
+  try {
+    await navigator.clipboard.writeText(text);
+    $(statusId).textContent = "Đã sao chép.";
+    return;
+  } catch {}
+  try {
+    const ta = el("textarea", { style: "position:fixed;left:-9999px" });
+    ta.value = text;
+    document.body.append(ta);
+    ta.select();
+    const ok = document.execCommand("copy");
+    ta.remove();
+    $(statusId).textContent = ok ? "Đã sao chép." : "Không sao chép tự động được - hãy copy tay.";
+  } catch {
+    $(statusId).textContent = "Không sao chép tự động được - hãy copy tay.";
+  }
+}
+
 $("next").addEventListener("click", () => { if (validateStep()) { state.step += 1; render(); } });
 $("back").addEventListener("click", () => { state.step = Math.max(0, state.step - 1); render(); });
+$("tab-apply-gh").addEventListener("click", () => { applyMode = "gh"; renderApplyMode(); });
+$("tab-apply-ai").addEventListener("click", () => { applyMode = "ai"; renderApplyMode(); });
+$("tab-apply-cli").addEventListener("click", () => { applyMode = "cli"; renderApplyMode(); });
 $("tab-win").addEventListener("click", () => { os = "win"; renderSummary(); });
 $("tab-unix").addEventListener("click", () => { os = "unix"; renderSummary(); });
 $("download").addEventListener("click", () => {
@@ -701,11 +1025,9 @@ $("download").addEventListener("click", () => {
   const a = el("a", { href: URL.createObjectURL(blob), download: "project-setup.json" });
   document.body.append(a); a.click(); a.remove(); URL.revokeObjectURL(a.href);
 });
-$("copy").addEventListener("click", async () => {
-  const text = `${$("cmdPreview").textContent}\n${$("cmdApply").textContent}`;
-  try { await navigator.clipboard.writeText(text); $("copied").textContent = "Đã sao chép."; }
-  catch { $("copied").textContent = "Không sao chép tự động được — hãy bôi đen và sao chép tay."; }
-});
+$("copyJson").addEventListener("click", () => copyText(JSON.stringify(setupObject()), "copiedJson"));
+$("copyPrompt").addEventListener("click", () => copyText($("aiPromptPreview").textContent, "copiedPrompt"));
+$("copy").addEventListener("click", () => copyText(`${$("cmdPreview").textContent}\n${$("cmdApply").textContent}`, "copied"));
 
 buildStatic();
 render();
