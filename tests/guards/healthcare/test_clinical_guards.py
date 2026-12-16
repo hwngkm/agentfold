@@ -34,9 +34,51 @@ def test_fhir_grounding_gate_rules() -> None:
         "resourceType": "DiagnosticReport",
         "status": "final",
         "derivedFrom": [{"reference": "Observation/lab-01"}],
-        "authenticator": {"reference": "Practitioner/dr-01"},
+        "authenticator": {
+            "reference": "Practitioner/dr-01",
+            "identifier": {"system": "urn:vn:moh:cchn", "value": "001234/BYT-CCHN"},
+        },
     }
     assert validate_fhir_write_payload("fhir_update", ok_signed) == []
+
+    ok_sig_ext = {
+        "resourceType": "Procedure",
+        "status": "completed",
+        "basedOn": [{"reference": "ServiceRequest/sr-01"}],
+        "extension": [
+            {
+                "url": "http://fhir.hl7.org.vn/StructureDefinition/clinician-signature",
+                "valueSignature": {
+                    "who": {"reference": "Practitioner/bs-02"},
+                    "data": "c2lnbmF0dXJlLWRhdGEtMDE=",
+                },
+            }
+        ],
+    }
+    assert validate_fhir_write_payload("fhir_create", ok_sig_ext) == []
+
+    unverified_auth = {
+        "resourceType": "Encounter",
+        "status": "completed",
+        "basedOn": [{"reference": "Appointment/apt-01"}],
+        "authenticator": {"reference": "Practitioner/not-verified"},
+    }
+    assert any(
+        "FHIR_FINAL_WRITE_WITHOUT_SIGNOFF" in i for i in validate_fhir_write_payload("fhir_create", unverified_auth)
+    )
+
+    bare_ext = {
+        "resourceType": "MedicationStatement",
+        "status": "active",
+        "derivedFrom": [{"reference": "MedicationRequest/mr-01"}],
+        "extension": [{"url": "http://example.org/signature"}],
+    }
+    assert any("FHIR_FINAL_WRITE_WITHOUT_SIGNOFF" in i for i in validate_fhir_write_payload("fhir_create", bare_ext))
+
+    proc_no_prov = {"resourceType": "Procedure", "status": "completed"}
+    proc_issues = validate_fhir_write_payload("fhir_create", proc_no_prov)
+    assert any("FHIR_MISSING_PROVENANCE" in i for i in proc_issues)
+    assert any("FHIR_FINAL_WRITE_WITHOUT_SIGNOFF" in i for i in proc_issues)
 
     bad_final = {
         "resourceType": "DiagnosticReport",

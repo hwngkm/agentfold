@@ -15,6 +15,7 @@ ND 356/2025/ND-CP, TT 13/2025/TT-BYT va DICOM PS3.15 Annex E [CAN-KIEM-CHUNG].
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -279,12 +280,21 @@ def _find_dicom_tag_ascii(buf: bytes, group: int, elem: int) -> str | None:
     return None
 
 
+DICOM_IDENTITY_TAGS = (
+    (0x0010, 0x0010, "PatientName"),
+    (0x0010, 0x0020, "PatientID"),
+    (0x0010, 0x0030, "PatientBirthDate"),
+)
+SAFE_REDACTED_DICOM_VALUES = frozenset({"", "ANONYMOUS", "ANON", "REDACTED", "REMOVED", "UNKNOWN", "DEIDENTIFIED"})
+
+
 def scan_dicom_bytes(data: bytes, path_hint: str = "<dicom>") -> list[PhiFinding]:
     """Kiem tra nhanh header DICOM Part 10 bang stdlib thuan (khong can pydicom).
 
     Kiem tra 2 co bat buoc theo DICOM PS3.15 Annex E [CAN-KIEM-CHUNG]:
     - (0012,0062) Patient Identity Removed == 'YES'
     - (0028,0301) Burned In Annotation == 'NO'
+    Dong thoi kiem tra cac the dinh danh cot loi (PatientName, PatientID, PatientBirthDate).
     """
     findings: list[PhiFinding] = []
     if len(data) < 132 or data[128:132] != b"DICM":
@@ -313,47 +323,91 @@ def scan_dicom_bytes(data: bytes, path_hint: str = "<dicom>") -> list[PhiFinding
             )
         )
 
+    for group, elem, label in DICOM_IDENTITY_TAGS:
+        val = _find_dicom_tag_ascii(data, group, elem)
+        if val is None:
+            continue
+        cleaned = val.replace("^", "").strip()
+        if cleaned not in SAFE_REDACTED_DICOM_VALUES:
+            findings.append(
+                PhiFinding(
+                    rule_id="PHI_DICOM_RESIDUAL_IDENTITY",
+                    path=path_hint,
+                    line=0,
+                    message=f"Tep DICOM van con gia tri dinh danh trong the ({group:04x},{elem:04x}) {label}.",
+                )
+            )
+
     return findings
 
 
-def scan_file(
-    file_path: Path,
+def _validate_deid_sidecar(binary_bytes: bytes, sidecar_bytes: bytes | None, rel: str) -> list[PhiFinding]:
+    """Xac minh sidecar .deid.json ton tai, hop le va khop SHA-256 voi tep nhi phan lam sang."""
+    if sidecar_bytes is None:
+        return [
+            PhiFinding(
+                rule_id="PHI_RAW_CLINICAL_BINARY_IN_REPO",
+                path=rel,
+                line=0,
+                message=(
+                    "Tep nhi phan lam sang (.nii/.nii.gz/.edf) trong kho khong co sidecar "
+                    "`.deid.json` xac nhan da khu nhan dang va nen luu ngoai git (DVC/lakeFS/PACS)."
+                ),
+            )
+        ]
+
+    try:
+        meta = json.loads(sidecar_bytes.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return [
+            PhiFinding(
+                rule_id="PHI_INVALID_DEID_SIDECAR",
+                path=rel,
+                line=0,
+                message="Sidecar `.deid.json` khong phai JSON UTF-8 hop le.",
+            )
+        ]
+
+    if not isinstance(meta, dict):
+        return [
+            PhiFinding(
+                rule_id="PHI_INVALID_DEID_SIDECAR",
+                path=rel,
+                line=0,
+                message="Sidecar `.deid.json` phai la mot JSON object.",
+            )
+        ]
+
+    expected_sha = hashlib.sha256(binary_bytes).hexdigest().lower()
+    recorded_sha = str(meta.get("sha256") or "").strip().lower()
+    method = str(meta.get("method") or meta.get("tool") or "").strip()
+    verified_at = str(meta.get("verified_at") or meta.get("date") or "").strip()
+    if meta.get("deidentified") is not True or not method or not verified_at or recorded_sha != expected_sha:
+        return [
+            PhiFinding(
+                rule_id="PHI_INVALID_DEID_SIDECAR",
+                path=rel,
+                line=0,
+                message=(
+                    "Sidecar `.deid.json` thieu xac nhan khu nhan dang hop le "
+                    "(can `deidentified: true`, `method`/`tool`, `verified_at`/`date`, va `sha256` khop tep)."
+                ),
+            )
+        ]
+    return []
+
+
+def scan_bytes(
+    raw: bytes,
+    rel: str,
     compliance_profile: str = "none",
-    repo_root: Path | None = None,
+    sidecar_bytes: bytes | None = None,
 ) -> list[PhiFinding]:
-    """Quet mot tep tren o dia (ho tro ca tep van ban, DICOM va tep nhi phan y te tho)."""
-    if not file_path.is_file():
-        return []
-
-    rel = str(file_path)
-    if repo_root is not None:
-        try:
-            rel = file_path.resolve().relative_to(repo_root.resolve()).as_posix()
-        except ValueError:
-            rel = file_path.as_posix()
-
+    """Quet noi dung byte (dung chung cho quet tren dia va quet git staged blob)."""
     lower_rel = rel.lower()
 
     if compliance_profile in STRICT_EGRESS_PROFILES and lower_rel.endswith(RAW_CLINICAL_BINARY_SUFFIXES):
-        sidecar = Path(str(file_path) + ".deid.json")
-        if not sidecar.is_file():
-            return [
-                PhiFinding(
-                    rule_id="PHI_RAW_CLINICAL_BINARY_IN_REPO",
-                    path=rel,
-                    line=0,
-                    message=(
-                        "Tep nhi phan lam sang (.nii/.nii.gz/.edf) trong kho khong co sidecar "
-                        "`.deid.json` xac nhan da khu nhan dang va nen luu ngoai git (DVC/lakeFS/PACS)."
-                    ),
-                )
-            ]
-        return []
-
-    try:
-        raw = file_path.read_bytes()
-    except OSError:
-        return []
+        return _validate_deid_sidecar(raw, sidecar_bytes, rel)
 
     if len(raw) >= 132 and raw[128:132] == b"DICM":
         return scan_dicom_bytes(raw[:262144], path_hint=rel)
@@ -377,6 +431,39 @@ def scan_file(
         return []
 
     return scan_text(text, path_hint=rel, compliance_profile=compliance_profile)
+
+
+def scan_file(
+    file_path: Path,
+    compliance_profile: str = "none",
+    repo_root: Path | None = None,
+) -> list[PhiFinding]:
+    """Quet mot tep tren o dia (ho tro ca tep van ban, DICOM va tep nhi phan y te tho)."""
+    if not file_path.is_file():
+        return []
+
+    rel = str(file_path)
+    if repo_root is not None:
+        try:
+            rel = file_path.resolve().relative_to(repo_root.resolve()).as_posix()
+        except ValueError:
+            rel = file_path.as_posix()
+
+    try:
+        raw = file_path.read_bytes()
+    except OSError:
+        return []
+
+    sidecar_bytes: bytes | None = None
+    if compliance_profile in STRICT_EGRESS_PROFILES and rel.lower().endswith(RAW_CLINICAL_BINARY_SUFFIXES):
+        sidecar = Path(str(file_path) + ".deid.json")
+        if sidecar.is_file():
+            try:
+                sidecar_bytes = sidecar.read_bytes()
+            except OSError:
+                sidecar_bytes = None
+
+    return scan_bytes(raw, rel=rel, compliance_profile=compliance_profile, sidecar_bytes=sidecar_bytes)
 
 
 def scan_shell_command(command: str, compliance_profile: str = "none") -> list[PhiFinding]:
@@ -433,8 +520,8 @@ def scan_paths(
     return all_findings
 
 
-def get_staged_files(repo_root: Path) -> list[Path]:
-    """Lay danh sach tep dang stage trong git (Added, Copied, Modified)."""
+def get_staged_rel_paths(repo_root: Path) -> list[str]:
+    """Lay danh sach duong dan tuong doi dang stage trong git (Added, Copied, Modified)."""
     proc = subprocess.run(
         ["git", "diff", "--cached", "--name-only", "--diff-filter=ACM"],
         cwd=str(repo_root),
@@ -444,14 +531,48 @@ def get_staged_files(repo_root: Path) -> list[Path]:
     )
     if proc.returncode != 0:
         return []
-    result: list[Path] = []
-    for line in proc.stdout.splitlines():
-        rel = line.strip()
-        if rel:
-            candidate = repo_root / rel
-            if candidate.is_file():
-                result.append(candidate)
-    return result
+    return [line.strip() for line in proc.stdout.splitlines() if line.strip()]
+
+
+def read_staged_blob(repo_root: Path, rel_path: str) -> bytes | None:
+    """Doc dung noi dung blob trong git index (`git show :<rel_path>`) thay vi file worktree."""
+    proc = subprocess.run(
+        ["git", "show", f":{rel_path}"],
+        cwd=str(repo_root),
+        capture_output=True,
+        check=False,
+    )
+    if proc.returncode != 0:
+        return None
+    return proc.stdout
+
+
+def scan_staged_files(repo_root: Path, compliance_profile: str = "none") -> list[PhiFinding]:
+    """Quet cac blob da stage trong git index."""
+    all_findings: list[PhiFinding] = []
+    for rel in get_staged_rel_paths(repo_root):
+        raw = read_staged_blob(repo_root, rel)
+        if raw is None:
+            continue
+        sidecar_bytes: bytes | None = None
+        if compliance_profile in STRICT_EGRESS_PROFILES and rel.lower().endswith(RAW_CLINICAL_BINARY_SUFFIXES):
+            sidecar_bytes = read_staged_blob(repo_root, f"{rel}.deid.json")
+            if sidecar_bytes is None:
+                disk_sidecar = repo_root / f"{rel}.deid.json"
+                if disk_sidecar.is_file():
+                    try:
+                        sidecar_bytes = disk_sidecar.read_bytes()
+                    except OSError:
+                        sidecar_bytes = None
+        all_findings.extend(
+            scan_bytes(raw, rel=rel, compliance_profile=compliance_profile, sidecar_bytes=sidecar_bytes)
+        )
+    return all_findings
+
+
+def get_staged_files(repo_root: Path) -> list[Path]:
+    """Giu tuong thich nguoc cho caller can danh sach Path dang stage."""
+    return [repo_root / rel for rel in get_staged_rel_paths(repo_root) if (repo_root / rel).is_file()]
 
 
 def extract_hook_payload(raw_stdin: str) -> tuple[str, dict[str, Any]]:
@@ -475,6 +596,19 @@ def extract_hook_payload(raw_stdin: str) -> tuple[str, dict[str, Any]]:
     return tool_name, tool_input
 
 
+def _iter_strings(obj: Any) -> Iterable[str]:
+    """Trich xuat de quy cac chuoi khac rong tu dict/list trong payload MCP."""
+    if isinstance(obj, str):
+        if obj:
+            yield obj
+    elif isinstance(obj, dict):
+        for val in obj.values():
+            yield from _iter_strings(val)
+    elif isinstance(obj, list):
+        for item in obj:
+            yield from _iter_strings(item)
+
+
 def run_pretooluse_hook(raw_stdin: str, repo_root: Path | None = None) -> int:
     """Thuc thi che do hook fail-open (exit 0 khi loi moi truong, exit 2 khi chan)."""
     if os.environ.get("AGENTCTL_HOOKS", "").strip().lower() == "off":
@@ -482,7 +616,7 @@ def run_pretooluse_hook(raw_stdin: str, repo_root: Path | None = None) -> int:
     if not raw_stdin.strip():
         return 0
 
-    _, tool_input = extract_hook_payload(raw_stdin)
+    tool_name, tool_input = extract_hook_payload(raw_stdin)
     if not tool_input:
         return 0
 
@@ -490,35 +624,40 @@ def run_pretooluse_hook(raw_stdin: str, repo_root: Path | None = None) -> int:
     profile = load_compliance_profile(root)
     findings: list[PhiFinding] = []
 
-    cmd = tool_input.get("command") or tool_input.get("CommandLine") or tool_input.get("cmd")
-    if isinstance(cmd, str) and cmd.strip():
-        findings.extend(scan_shell_command(cmd, compliance_profile=profile))
+    if tool_name.startswith("mcp__") or tool_name == "call_mcp_tool":
+        mcp_hint = f"<mcp:{tool_name}>"
+        for chunk in _iter_strings(tool_input):
+            findings.extend(scan_text(chunk, path_hint=mcp_hint, compliance_profile=profile, check_external_llm=False))
+    else:
+        cmd = tool_input.get("command") or tool_input.get("CommandLine") or tool_input.get("cmd")
+        if isinstance(cmd, str) and cmd.strip():
+            findings.extend(scan_shell_command(cmd, compliance_profile=profile))
 
-    path_hint = str(
-        tool_input.get("file_path")
-        or tool_input.get("TargetFile")
-        or tool_input.get("Path")
-        or tool_input.get("path")
-        or "<tool_input>"
-    )
-    text_candidates: list[str] = []
-    for key in ("content", "Content", "CodeContent", "new_string", "ReplacementContent", "Replacement", "text"):
-        val = tool_input.get(key)
-        if isinstance(val, str) and val:
-            text_candidates.append(val)
+        path_hint = str(
+            tool_input.get("file_path")
+            or tool_input.get("TargetFile")
+            or tool_input.get("Path")
+            or tool_input.get("path")
+            or "<tool_input>"
+        )
+        text_candidates: list[str] = []
+        for key in ("content", "Content", "CodeContent", "new_string", "ReplacementContent", "Replacement", "text"):
+            val = tool_input.get(key)
+            if isinstance(val, str) and val:
+                text_candidates.append(val)
 
-    for list_key in ("edits", "Edits", "ReplacementChunks"):
-        items = tool_input.get(list_key)
-        if isinstance(items, list):
-            for item in items:
-                if isinstance(item, dict):
-                    for subkey in ("new_string", "ReplacementContent", "Replacement", "content", "Content"):
-                        subval = item.get(subkey)
-                        if isinstance(subval, str) and subval:
-                            text_candidates.append(subval)
+        for list_key in ("edits", "Edits", "ReplacementChunks"):
+            items = tool_input.get(list_key)
+            if isinstance(items, list):
+                for item in items:
+                    if isinstance(item, dict):
+                        for subkey in ("new_string", "ReplacementContent", "Replacement", "content", "Content"):
+                            subval = item.get(subkey)
+                            if isinstance(subval, str) and subval:
+                                text_candidates.append(subval)
 
-    for chunk in text_candidates:
-        findings.extend(scan_text(chunk, path_hint=path_hint, compliance_profile=profile))
+        for chunk in text_candidates:
+            findings.extend(scan_text(chunk, path_hint=path_hint, compliance_profile=profile))
 
     if findings:
         sys.stderr.write("phi_egress_guard: chan thao tac do phat hien nguy co ro ri PHI/du lieu y te.\n")
@@ -553,13 +692,10 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     profile = args.profile or load_compliance_profile(root)
     if args.staged:
-        targets = get_staged_files(root)
-    elif args.scan_repo:
-        targets = list(iter_repo_files(root))
+        findings = scan_staged_files(root, compliance_profile=profile)
     else:
-        targets = [Path(f) for f in args.files]
-
-    findings = scan_paths(targets, compliance_profile=profile, repo_root=root)
+        targets = list(iter_repo_files(root)) if args.scan_repo else [Path(f) for f in args.files]
+        findings = scan_paths(targets, compliance_profile=profile, repo_root=root)
     if findings:
         sys.stderr.write(f"phi_egress_guard: phat hien {len(findings)} vi pham (profile={profile}):\n")
         for item in findings:
