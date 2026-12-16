@@ -1,0 +1,26 @@
+{
+  "allow": [
+    ".claude-plugin/marketplace.json",
+    ".mcp.profiles.yaml",
+    "adapters/**",
+    "copier.yml",
+    "evals/**",
+    "packs/**",
+    "scripts/apply_agentfold_upgrade_v22.py",
+    "wizard/index.html"
+  ],
+  "branch": "feature/AF-06-agentfold-v2.2",
+  "claimed_at": "2026-12-16T18:04:28Z",
+  "exclusive": [],
+  "lease_until": "2026-12-17T18:04:28Z",
+  "on_behalf_of": "R1",
+  "protected": [
+    "constitution",
+    "coordination",
+    "design",
+    "guard-nets",
+    "work-plan"
+  ],
+  "session": "Laptop",
+  "ticket": "AF-06"
+}
