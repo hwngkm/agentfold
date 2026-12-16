@@ -45,3 +45,9 @@ outputs:
   clinical_safety:
     shadow_mode_default: true
     require_radiologist_signoff: true
+
+# IEC 81001-5-1 & FDA Cybersecurity (02/2026) Provenance
+security:
+  sbom_cyclonedx_ref: "sbom/vista3d-map-v1.0.0.cdx.json"
+  container_signature: "cosign://hospital-registry.internal/monai/vista3d@sha256:0000000000000000000000000000000000000000000000000000000000000001"
+  vex_statement_ref: "sbom/vista3d-map-v1.0.0.vex.json"

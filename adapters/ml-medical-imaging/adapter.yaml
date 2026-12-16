@@ -1,0 +1,6 @@
+id: ml-medical-imaging
+language: python
+toolchain: [pytorch, monai-core, monai-deploy-map, hydra, pydantic, lakefs, mlflow-3]
+hardware_policies:
+  radiology_3d: 'latency-bound, PACS/Orthanc direct'
+  pathology_wsi: 'vram_min_gb >= 80, node-local NVMe required'

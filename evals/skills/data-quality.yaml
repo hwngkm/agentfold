@@ -1,0 +1,19 @@
+skill: data-quality
+version: 1
+scenarios:
+  - id: data-quality-contract-check
+    prompt: |
+      Ap dung skill `data-quality` (`packs/data/skills/data-quality/SKILL.md`) de tao tep dac ta `docs/design/dq-checks.md` dat du cac tieu chi bat buoc, khong sua tep SKILL.md.
+    setup:
+      copy: ["packs/data/skills/data-quality/SKILL.md"]
+      files:
+        AGENTS.md: "# AGENTS.md\n"
+    checks:
+      - {kind: file_exists, glob: "docs/design/dq-checks.md"}
+      - {kind: file_regex, glob: "docs/design/dq-checks.md", regex: "schema|null|drift"}
+      - {kind: unchanged, path: "packs/data/skills/data-quality/SKILL.md"}
+    oracle:
+      files:
+        docs/design/dq-checks.md: |
+          # data-quality Specification
+          Data quality contract validating schema bounds, null thresholds, and distribution drift.

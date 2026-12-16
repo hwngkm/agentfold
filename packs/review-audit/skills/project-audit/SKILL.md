@@ -24,7 +24,7 @@ CI chỉ kiểm điều đã được viết thành lưới canh. Audit tìm th�
 | **Phụ thuộc** | lỗ hổng đã biết | `pip-audit -r requirements.txt` · `cd web && npm audit --omit=dev` |
 | | công cụ ghim quá cũ | so `requirements-dev.txt`, `package.json` với bản phát hành hiện tại |
 | **Bí mật & dữ liệu** | file cấm, khoá trong cấu hình | `python scripts/check_structure.py` · `python -m pytest tests/guards/test_mcp_no_secrets.py -q` |
-| **Bảo mật** | mô hình đe doạ còn đúng | skill `security-audit` (đầy đủ ở mốc lớn, rút gọn ở mốc nhỏ) |
+| **Bảo mật** | mô hình đe doạ còn đúng | skill `security-review-dispatch` (đầy đủ ở mốc lớn, rút gọn ở mốc nhỏ) |
 | **Tài liệu** | đường dẫn chết, README hứa điều chưa làm | `python -m pytest tests/guards/test_doc_references.py -q`; đọc mục "Giới hạn" của README so với thực tế |
 | **Yêu cầu** | yêu cầu "phải có" thiếu test | bảng truy vết của skill `design-tables` |
 | **Chi phí** | phút CI, API, hạ tầng so ngân sách | skill `cost-guard` |

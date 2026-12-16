@@ -1,0 +1,19 @@
+skill: prompt-io
+version: 1
+scenarios:
+  - id: prompt-io-contract-check
+    prompt: |
+      Ap dung skill `prompt-io` (`packs/ai-llm/skills/prompt-io/SKILL.md`) de tao tep dac ta `docs/design/prompt-contract.md` dat du cac tieu chi bat buoc, khong sua tep SKILL.md.
+    setup:
+      copy: ["packs/ai-llm/skills/prompt-io/SKILL.md"]
+      files:
+        AGENTS.md: "# AGENTS.md\n"
+    checks:
+      - {kind: file_exists, glob: "docs/design/prompt-contract.md"}
+      - {kind: file_regex, glob: "docs/design/prompt-contract.md", regex: "JSON|schema|version"}
+      - {kind: unchanged, path: "packs/ai-llm/skills/prompt-io/SKILL.md"}
+    oracle:
+      files:
+        docs/design/prompt-contract.md: |
+          # prompt-io Specification
+          Prompt I/O contract with strict JSON schema version pinning and fallback policy.

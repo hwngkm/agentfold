@@ -706,3 +706,72 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
+
+# ---------------------------------------------------------------------------
+# v2.1 / v2.2 Upgrades: Luật 91/2025 Điều 12 (Encrypted != De-identified),
+# Nghị định 356/2025 Điều 10 (AI inference output protection), & CWE-59 Guard
+# ---------------------------------------------------------------------------
+
+ENCRYPTED_PAYLOAD_HINT_RE = re.compile(
+    r"(?i)(?:aes[-_]?(?:128|192|256)|fernet|pgp|ciphertext|encrypted_phi|enc_patient|kms_key)"
+)
+AI_INFERENCE_REID_RE = re.compile(
+    r"(?i)(?:patient_name|ho_ten|so_cccd|ma_the_bhyt|predicted_identity|reidentified_subject)\s*[:=]\s*['\"]?([^\s,'\";]{3,})"
+)
+
+
+def parse_dpia_filing_ref(profile_text: str) -> str | None:
+    """Trích mã tham chiếu hồ sơ DPIA/TIA Mẫu 09/Phụ lục 06 (Cục A05 BCA) từ project-profile.yaml."""
+    m = re.search(r"(?m)^\s*dpia_tia_filing_ref\s*:\s*['\"]?([A-Za-z0-9_./-]{4,})['\"]?", profile_text)
+    if not m:
+        return None
+    val = m.group(1).strip()
+    return None if val.lower() in {"none", "null", "todo", "tbd"} else val
+
+
+def check_encrypted_cross_border_egress(
+    text: str,
+    *,
+    compliance_profile: str,
+    dpia_tia_filing_ref: str | None = None,
+    path: str = "<payload>",
+) -> list[PhiFinding]:
+    """Luật 91/2025 Điều 12: dữ liệu đã mã hóa vẫn là dữ liệu cá nhân — chặn xuất biên giới nếu thiếu mã DPIA/TIA."""
+    if compliance_profile not in STRICT_EGRESS_PROFILES:
+        return []
+    if not ENCRYPTED_PAYLOAD_HINT_RE.search(text):
+        return []
+    if not EXTERNAL_LLM_URL_RE.search(text):
+        return []
+    if dpia_tia_filing_ref:
+        return []
+    return [
+        PhiFinding(
+            rule_id="PDPL91_ENCRYPTED_EGRESS_MISSING_DPIA",
+            path=path,
+            line=1,
+            message=(
+                "Luật 91/2025 Điều 12: dữ liệu cá nhân đã mã hóa vẫn là dữ liệu cá nhân. "
+                "Chặn chuyển ra endpoint ngoài lãnh thổ khi project-profile.yaml thiếu `dpia_tia_filing_ref` (Mẫu 09 / Cục A05)."
+            ),
+        )
+    ]
+
+
+def scan_ai_inference_output(text: str, *, path: str = "<ai_output>") -> list[PhiFinding]:
+    """Nghị định 356/2025 Điều 10: đầu ra suy luận AI xác định được cá nhân phải bảo vệ như dữ liệu cá nhân."""
+    findings = list(scan_text(text, path))
+    for lineno, line in enumerate(text.splitlines(), start=1):
+        if ALLOW_LINE_MARKER in line:
+            continue
+        if AI_INFERENCE_REID_RE.search(line):
+            findings.append(
+                PhiFinding(
+                    rule_id="ND356_ART10_AI_INFERENCE_REID",
+                    path=path,
+                    line=lineno,
+                    message="Điều 10 NĐ 356/2025: đầu ra suy luận AI chứa thuộc tính có thể xác định/ghép ngược cá nhân.",
+                )
+            )
+    return findings

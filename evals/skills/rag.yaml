@@ -1,0 +1,19 @@
+skill: rag
+version: 1
+scenarios:
+  - id: rag-contract-check
+    prompt: |
+      Ap dung skill `rag` (`packs/ai-llm/skills/rag/SKILL.md`) de tao tep dac ta `docs/design/rag-pipeline.md` dat du cac tieu chi bat buoc, khong sua tep SKILL.md.
+    setup:
+      copy: ["packs/ai-llm/skills/rag/SKILL.md"]
+      files:
+        AGENTS.md: "# AGENTS.md\n"
+    checks:
+      - {kind: file_exists, glob: "docs/design/rag-pipeline.md"}
+      - {kind: file_regex, glob: "docs/design/rag-pipeline.md", regex: "chunk|citation|retrieval"}
+      - {kind: unchanged, path: "packs/ai-llm/skills/rag/SKILL.md"}
+    oracle:
+      files:
+        docs/design/rag-pipeline.md: |
+          # rag Specification
+          RAG pipeline design with deterministic chunking, citation grounding, and retrieval recall@5.

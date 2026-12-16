@@ -1,0 +1,19 @@
+skill: eval-harness
+version: 1
+scenarios:
+  - id: eval-harness-contract-check
+    prompt: |
+      Ap dung skill `eval-harness` (`packs/ai-llm/skills/eval-harness/SKILL.md`) de tao tep dac ta `evals/plan.md` dat du cac tieu chi bat buoc, khong sua tep SKILL.md.
+    setup:
+      copy: ["packs/ai-llm/skills/eval-harness/SKILL.md"]
+      files:
+        AGENTS.md: "# AGENTS.md\n"
+    checks:
+      - {kind: file_exists, glob: "evals/plan.md"}
+      - {kind: file_regex, glob: "evals/plan.md", regex: "oracle|null|regression"}
+      - {kind: unchanged, path: "packs/ai-llm/skills/eval-harness/SKILL.md"}
+    oracle:
+      files:
+        evals/plan.md: |
+          # eval-harness Specification
+          Eval harness spec verifying oracle pass, null fail, and 6-run regression stability.

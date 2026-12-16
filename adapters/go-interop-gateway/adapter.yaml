@@ -1,0 +1,5 @@
+id: go-interop-gateway
+language: go
+version_min: '1.26'
+toolchain: [golangci-lint, govulncheck, go-test]
+domain_protocols: [hl7-v2, fhir-r4, dicomweb, mcp-2026-07-28]

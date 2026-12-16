@@ -1,0 +1,39 @@
+# Copier template configuration for hwngkm/agentfold v2.2 (Polyglot Control Plane)
+_min_copier_version: "9.4.0"
+_subdirectory: "."
+_exclude:
+  - ".git"
+  - "__pycache__"
+  - ".pytest_cache"
+  - ".ruff_cache"
+  - "dist"
+
+project_name:
+  type: str
+  help: "Tên dự án (slug không dấu, ví dụ vn-clinical-fhir-hub)"
+
+archetype:
+  type: str
+  choices: [api-service, web-app, ai-research, clinical-ai, interop-gateway]
+  default: api-service
+
+stacks:
+  type: str
+  multiselect: true
+  choices: [python-uv, ts-medplum-fhir, r-clinical-biostats, ml-medical-imaging, go-interop-gateway]
+  default: [python-uv]
+
+compliance_profile:
+  type: str
+  choices: [none, academic-repro, vn-pdpl-2025, healthcare-samd-intl]
+  default: none
+
+governance:
+  type: str
+  choices: [lite, standard, strict]
+  default: standard
+
+dpia_tia_filing_ref:
+  type: str
+  default: "none"
+  help: "Mã tham chiếu hồ sơ DPIA/TIA Mẫu 09/Phụ lục 06 (Cục A05 BCA)"

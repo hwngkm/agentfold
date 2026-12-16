@@ -1,0 +1,9 @@
+id: python-uv
+language: python
+version_min: '3.12'
+toolchain: [uv, ruff, ty, mypy, import-linter, pytest]
+agent_framework: 'pydantic-ai-v2 (Temporal/DBOS durable execution)'
+ci_commands:
+  lint: 'uv run ruff check .'
+  typecheck: 'uv run mypy src tests'
+  test: 'uv run pytest tests/guards/ tests/unit/'

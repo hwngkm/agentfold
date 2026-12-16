@@ -116,3 +116,77 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
+
+# ---------------------------------------------------------------------------
+# v2.0.1 / v2.1 Upgrades: Full 14 Routine BHYT XML Tables (QD 3176) & QD 697 01/KBCB
+# ---------------------------------------------------------------------------
+
+ROUTINE_KBCB_XML_TABLES = frozenset(
+    {
+        "XML1",
+        "XML2",
+        "XML3",
+        "XML4",
+        "XML5",
+        "XML6",
+        "XML7",
+        "XML8",
+        "XML9",
+        "XML10",
+        "XML11",
+        "XML13",
+        "XML14",
+        "XML15",
+    }
+)
+
+XML_EXTRA_REQUIRED: dict[str, tuple[str, ...]] = {
+    "XML4": ("MA_LK", "MA_DICH_VU"),
+    "XML5": ("MA_LK", "DIEN_BIEN_LS"),
+    "XML6": ("MA_LK", "MA_THE_BHYT"),
+    "XML7": ("MA_LK", "SO_LUU_TRU"),
+    "XML8": ("MA_LK", "MA_LOAI_KCB"),
+    "XML9": ("MA_LK", "SO_GIAYCHUNGSINH"),
+    "XML10": ("MA_LK", "SO_SERI"),
+    "XML11": ("MA_LK", "SO_SERI"),
+    "XML13": ("MA_LK", "SO_HOSO", "MA_NOI_DI", "MA_NOI_DEN"),
+    "XML14": ("MA_LK", "SO_GIAYHEN_KL", "NGAY_HEN_KL"),
+    "XML15": ("MA_LK", "MA_LOAI_RV"),
+}
+
+
+def validate_bhyt_full_package(xml_text: str, *, require_digital_signature: bool = False) -> list[str]:
+    """Kiểm định trọn bộ 14 bảng XML KBCB thường quy (QĐ 3176) và quy tắc Mẫu 01/KBCB QĐ 697."""
+    issues = list(validate_bhyt_xml_text(xml_text))
+    try:
+        root = ET.fromstring(xml_text)
+    except ET.ParseError:
+        return issues
+
+    if root.find(".//XML12") is not None:
+        issues.append(
+            "BHYT_XML12_FORBIDDEN_IN_ROUTINE_KBCB: XML12 (giám định y khoa) không thuộc 14 bảng gói KBCB thường quy."
+        )
+
+    for tbl, req_tags in XML_EXTRA_REQUIRED.items():
+        for idx, node in enumerate(root.findall(f".//{tbl}"), start=1):
+            for tag in req_tags:
+                if not _text(node, tag):
+                    issues.append(f"BHYT_{tbl}_MISSING_TAG: {tbl}[{idx}] thiếu thẻ bắt buộc `{tag}`.")
+
+    for gnode in root.findall(".//TY_LE_GIUONG_GHEP"):
+        val = (gnode.text or "").strip()
+        if val and val not in {"100", "50", "1.0", "0.5"}:
+            issues.append(f"BHYT_QD697_INVALID_SHARED_BED_RATIO: TY_LE_GIUONG_GHEP='{val}' phải là 100% hoặc 50%.")
+
+    stt_nodes = root.findall(".//BANG_KE_01_KBCB/MUC")
+    if stt_nodes:
+        seen_codes = [int(n.attrib["ma_muc"]) for n in stt_nodes if n.attrib.get("ma_muc", "").isdigit()]
+        if seen_codes != sorted(seen_codes) or any(c < 1 or c > 12 for c in seen_codes):
+            issues.append("BHYT_QD697_INVALID_ITEM_NUMBERING: mục bảng kê 01/KBCB phải giữ nguyên thứ tự gốc (1)-(12).")
+
+    if require_digital_signature and root.find(".//Signature") is None and root.find(".//CHU_KY_SO") is None:
+        issues.append("BHYT_QD697_MISSING_DIGITAL_SIGNATURE: bản điện tử QĐ 697 yêu cầu chữ ký số hợp lệ.")
+
+    return issues

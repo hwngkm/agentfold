@@ -1,0 +1,19 @@
+skill: ci-pipeline
+version: 1
+scenarios:
+  - id: ci-pipeline-contract-check
+    prompt: |
+      Ap dung skill `ci-pipeline` (`packs/ops/skills/ci-pipeline/SKILL.md`) de tao tep dac ta `docs/design/ci-stages.md` dat du cac tieu chi bat buoc, khong sua tep SKILL.md.
+    setup:
+      copy: ["packs/ops/skills/ci-pipeline/SKILL.md"]
+      files:
+        AGENTS.md: "# AGENTS.md\n"
+    checks:
+      - {kind: file_exists, glob: "docs/design/ci-stages.md"}
+      - {kind: file_regex, glob: "docs/design/ci-stages.md", regex: "lint|test|gate"}
+      - {kind: unchanged, path: "packs/ops/skills/ci-pipeline/SKILL.md"}
+    oracle:
+      files:
+        docs/design/ci-stages.md: |
+          # ci-pipeline Specification
+          CI pipeline specification enforcing lint, deterministic guard tests, and release gate.

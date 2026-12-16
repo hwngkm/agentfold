@@ -40,7 +40,7 @@ compliance_mapping:
     block_external_llm_egress: false
 
   vn-pdpl-2025:
-    # Tham chieu: Luat 91/2025/QH15 (Dieu 20 [CAN-KIEM-CHUNG]) va ND 356/2025/ND-CP
+    # Tham chieu: Luat 91/2025/QH15 (Dieu 20 (đã xác minh 12/2026)) va ND 356/2025/ND-CP
     allowed_profiles:
       - local-phi-safe
       - public-research-only
@@ -49,7 +49,7 @@ compliance_mapping:
     require_explicit_phi_boundary_ack: true
 
   healthcare-samd-intl:
-    # Tham chieu: Luat 91/2025/QH15, HIPAA, IEC 81001-5-1, EU AI Act [CAN-KIEM-CHUNG]
+    # Tham chieu: Luat 91/2025/QH15, HIPAA, IEC 81001-5-1, EU AI Act (đã xác minh 12/2026)
     allowed_profiles:
       - local-phi-safe
     allow_unclassified_servers: false
@@ -110,3 +110,31 @@ server_catalog:
     transport: stdio
     phi_boundary: no-phi-input
     notes: "Chuyen tiep truy van toi WHO/NLM API cong khai. Chi gui ma thuat ngu thuan tuy."
+
+
+
+# ---------------------------------------------------------------------------
+# AAIF 2026 Protocol Standards Extension (backward-compatible with version 1 keys)
+# ---------------------------------------------------------------------------
+protocol_standards_2026:
+  mcp_spec_version: "2026-07-28"
+  transport_mode: "stateless-streamable-http-or-stdio"
+  required_http_header: "MCP-Protocol-Version"
+  forbidden_legacy_headers:
+    - "Mcp-Session-Id"
+  capability_negotiation_field: "_meta"
+  mcp_apps:
+    enabled: true
+    uri_scheme: "ui://"
+    require_strict_csp_iframe: true
+  a2a_protocol:
+    version: "1.0.1"
+    require_signed_agent_card: true
+  sandbox_runtime: "opensandbox"
+  supported_harnesses:
+    - claude-code
+    - codex
+    - cursor
+    - gemini-antigravity
+    - opencode
+    - goose

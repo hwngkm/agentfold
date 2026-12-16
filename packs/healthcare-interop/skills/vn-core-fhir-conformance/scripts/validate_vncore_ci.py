@@ -609,3 +609,101 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
+
+# ---------------------------------------------------------------------------
+# v2.0.1 / v2.1 Upgrades: VN Core IG v0.10.0 (23/09/2026) Contract Extensions
+# ---------------------------------------------------------------------------
+
+TXMODE_NA_RE = re.compile(r"(?i)(?:-tx\s+n/a\b|txMode\s*[:=]\s*[\"']?na\b)")
+DEPRECATED_COPAY_EXT_RE = re.compile(r"copay-limit|copay-exemption|copay-accumulator-legacy", re.I)
+INACTIVE_ICD10_VN_2026_SAMPLE = frozenset({"U07.0", "B34.2", "Z03.8", "J06.8", "K52.3"})
+
+
+def validate_vncore_v0100_contracts(
+    config_text: str, bundle: dict[str, Any] | None = None, source: str = "<input>"
+) -> list[ConformanceFinding]:
+    """Kiểm định hợp đồng phá vỡ của VN Core IG v0.10.0 (23/09/2026)."""
+    findings: list[ConformanceFinding] = list(validate_package_config(config_text, source))
+
+    if TXMODE_NA_RE.search(config_text):
+        findings.append(
+            ConformanceFinding(
+                rule_id="VNCORE_TXMODE_NA_INVALID_EVIDENCE",
+                severity="error",
+                location=source,
+                message="VN Core v0.10.0: báo cáo chạy với `txMode=na` / `-tx n/a` không được công nhận là bằng chứng kiểm chuẩn thuật ngữ.",
+            )
+        )
+
+    if not isinstance(bundle, dict):
+        return findings
+
+    entries = bundle.get("entry") or []
+    resources = [e.get("resource") for e in entries if isinstance(e, dict) and isinstance(e.get("resource"), dict)]
+    if bundle.get("resourceType") and bundle.get("resourceType") != "Bundle":
+        resources = [bundle]
+
+    for res in resources:
+        rtype = str(res.get("resourceType") or "")
+        profiles = (res.get("meta") or {}).get("profile") or []
+        raw_blob = json.dumps(res, ensure_ascii=False)
+
+        if DEPRECATED_COPAY_EXT_RE.search(raw_blob):
+            findings.append(
+                ConformanceFinding(
+                    rule_id="VNCORE_DEPRECATED_COPAY_EXTENSION",
+                    severity="error",
+                    location=source,
+                    message="ADR-0021 (v0.10.0): copay extension cũ đã đóng băng (0..0); chuyển lũy kế cùng chi trả sang CoverageEligibilityResponse (`annual-copay-accumulator`).",
+                )
+            )
+
+        if rtype in {"Claim", "ExplanationOfBenefit"} and any(
+            "CostStatement" in str(p) or "qd697" in str(p).lower() for p in profiles
+        ):
+            findings.append(
+                ConformanceFinding(
+                    rule_id="VNCORE_QD697_WRONG_RESOURCE",
+                    severity="error",
+                    location=source,
+                    message="ADR-0021 (v0.10.0): bảng kê QĐ 697 phải dùng `VNCoreCostStatementInvoice` (Invoice) + `VNCoreCostStatementComposition`, không dùng Claim/EoB.",
+                )
+            )
+
+        if rtype == "Patient":
+            idents = res.get("identifier") or []
+            has_cccd = any(
+                any(h in str(i.get("system") or "").lower() for h in CCCD_SYSTEM_HINT)
+                and str(i.get("value") or "").strip()
+                for i in idents
+                if isinstance(i, dict)
+            )
+            has_mrn_with_reason = any(
+                ("mrn" in str(i.get("system") or "").lower() or str(i.get("type", {}).get("text", "")).upper() == "MRN")
+                and str(i.get("value") or "").strip()
+                for i in idents
+                if isinstance(i, dict)
+            ) and ("no-cccd-reason" in raw_blob.lower() or "data-absent-reason" in raw_blob.lower())
+            if not (has_cccd or has_mrn_with_reason):
+                findings.append(
+                    ConformanceFinding(
+                        rule_id="VNCORE_PATIENT_IDENTIFIER_MINIMUM",
+                        severity="error",
+                        location=source,
+                        message="Vi phạm bất biến `vn-patient-identifier-minimum`: Patient phải có CCCD (0..1 MS) hoặc MRN kèm lý do bất khả kháng.",
+                    )
+                )
+
+        if rtype == "Condition":
+            for coding in (res.get("code") or {}).get("coding") or []:
+                if isinstance(coding, dict) and str(coding.get("code") or "").strip() in INACTIVE_ICD10_VN_2026_SAMPLE:
+                    findings.append(
+                        ConformanceFinding(
+                            rule_id="VNCORE_ICD10_INACTIVE_CODE",
+                            severity="warning",
+                            location=source,
+                            message=f"Mã ICD-10 `{coding.get('code')}` thuộc nhóm 208 mã thu hồi inactive theo TT 06/2026 / QĐ 1849.",
+                        )
+                    )
+    return findings

@@ -1,0 +1,9 @@
+id: ts-medplum-fhir
+language: typescript
+runtime: 'Node 26 LTS (--erasableSyntaxOnly)'
+toolchain: [tsgo, biome-v2, oxlint-tsgolint-v7, rolldown, vite-8]
+domain_kits: [medplum-fhir, ohif-viewer-v3, smart-on-fhir, mcp-apps-ui]
+ci_commands:
+  lint: 'npx biome check .'
+  typecheck: 'npx tsgo --noEmit'
+  build: 'npm run build'

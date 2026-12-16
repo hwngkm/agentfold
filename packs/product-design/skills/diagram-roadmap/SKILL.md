@@ -36,7 +36,7 @@ người đọc; không trả lời được câu hỏi nào thì không vẽ.
 
 - **lite (POC):** bối cảnh hệ thống · một luồng găng (tuần tự hoặc luồng) · ERD nếu có CSDL.
 - **standard:** + container · máy trạng thái cho mỗi thực thể có duyệt · triển khai · pipeline AI / vòng lặp agent nếu có.
-- **strict (dữ liệu nhạy cảm):** + DFD có biên tin cậy (đầu vào cho skill `security-audit`) · luồng sự cố · hành trình
+- **strict (dữ liệu nhạy cảm):** + DFD có biên tin cậy (đầu vào cho skill `security-review-dispatch`) · luồng sự cố · hành trình
   người dùng hiện tại/tương lai đã được chuyên gia miền xác nhận.
 
 ## Lưu ở đâu, nguồn sự thật là gì
