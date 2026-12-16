@@ -1,0 +1,20 @@
+{
+  "allow": [
+    "evals/**",
+    "packs/**"
+  ],
+  "branch": "feature/AF-05-tinh-gon-agents-md-bo-sung-3-validator-y-te-8-ev",
+  "claimed_at": "2026-12-16T14:16:52Z",
+  "exclusive": [],
+  "lease_until": "2026-12-17T14:16:52Z",
+  "on_behalf_of": "R1",
+  "protected": [
+    "constitution",
+    "coordination",
+    "design",
+    "guard-nets",
+    "work-plan"
+  ],
+  "session": "Laptop",
+  "ticket": "AF-05"
+}
