@@ -372,6 +372,66 @@ packs:
         why: Skill chính thức của Anthropic — competitive-brief, synthesize-research, write-spec.
         fallback: "Skill `market-research` + `competitor-analysis` (bảng trong repo) và tìm kiếm web thường."
 
+  healthcare-interop:
+    label: Liên thông Y tế & Y tế Số Việt Nam (FHIR, BHYT, openEHR, DICOMweb)
+    status: ready
+    suits: [api-service, crud-web-app, data-pipeline, ai-product]
+    skills:
+      - name: vn-core-fhir-conformance
+        summary: Ghim VN Core FHIR IG v0.10.0 (.tgz + SHA-256), tránh bẫy SemVer 1.0.0 năm 2024 và chạy kiểm tra đồ thị liên tài nguyên trong CI.
+      - name: bhyt-xml130-qd697-mapping
+        summary: Ánh xạ BHYT Check-in/XML1-XML15, tách Bảng kê 12 nhóm QĐ 697 khỏi Claim/EOB và giữ lịch sử địa giới 34 tỉnh.
+      - name: openehr-fhir-dicom-stack
+        summary: Kiến trúc lõi kép openEHR (EHRbase) + FHIR R4, Snowstorm ECL, Orthanc/OHIF DICOMweb 2026a, SMART/CDS Hooks và OIE.
+      - name: dual-path-dicom-deid
+        summary: Đường ống khử nhận dạng kép DICOM PS3.15 Annex E + OCR/NLP xóa chữ đốt pixel, giữ nhất quán UID và kiểm chứng seeded PHI.
+    integrations:
+      - kind: mcp
+        name: langcare-mcp-fhir
+        config:
+          command: langcare-mcp-fhir
+          args: ["-config", "./infra/fhir/langcare.local.yaml"]
+        why: Cung cấp 4 công cụ FHIR R4 CRUD nội bộ (fhir_read, fhir_search, fhir_create, fhir_update) tới Medplum/HAPI FHIR cục bộ, không đẩy PHI ra ngoài localhost/VPC.
+        fallback: "Gọi trực tiếp REST API FHIR R4 nội bộ qua HTTP client với token SMART on FHIR phạm vi tối thiểu."
+      - kind: cli
+        name: fhir-validator-cli
+        why: Chạy kiểm định profile HL7 FHIR R4 tất định trên các gói .tgz VN Core IG v0.10.0 đã ghim cục bộ trong CI.
+        fallback: "Chạy `python packs/healthcare-interop/skills/vn-core-fhir-conformance/scripts/validate_vncore_ci.py` và gọi `$validate` của HAPI FHIR nội bộ."
+      - kind: cli
+        name: docker-compose-health-sandbox
+        why: Dựng cụm thử nghiệm liên thông bệnh viện chỉ gắn localhost (HAPI FHIR, EHRbase, Orthanc, OHIF v3, Snowstorm, OIE).
+        fallback: "Chạy kiểm thử đơn vị và hợp chuẩn với dữ liệu giả lập FHIR/DICOM trong `tests/guards/healthcare/`."
+
+  clinical-ai-ml:
+    label: Suy luận AI Lâm sàng, MONAI MAP & Lưới canh Nghiên cứu
+    status: ready
+    suits: [ai-product, data-pipeline]
+    skills:
+      - name: onprem-clinical-inference-sizing
+        summary: Tính cấu hình cụm SGLang/vLLM nội bộ (ngân sách FP8 KV-cache) cho MedGemma 2 và Baichuan-M; chặn Ollama ở tải đa phiên.
+      - name: monai-deploy-map-pipeline
+        summary: Đóng gói mô hình ảnh 3D (Merlin, MedSAM 2, VISTA-3D) thành MONAI Application Package xuất DICOM-SEG và DICOM-SR kèm truy vết IHE AIR.
+      - name: fhir-to-omop-meds-etl
+        summary: Chuyển đổi tập FHIR đã khử nhận dạng sang OMOP CDM v5.4 (OHDSI DQD) và MEDS Parquet với bất biến shard theo đối tượng.
+      - name: clinical-research-repro-guards
+        summary: Cưỡng chế tách tập theo bệnh nhân chống rò rỉ, manifest tái lập, calibration/DCA, R targets/Quarto và bảng kiểm TRIPOD+AI/CLAIM 2024.
+    integrations:
+      - kind: mcp
+        name: medcalc-python-sandbox
+        config:
+          command: python
+          args: ["-m", "medcalc_sandbox", "--offline"]
+        why: Chạy thang điểm lâm sàng và công thức tính liều trong hộp cát Python cô lập không mạng thay cho tính nhẩm bằng token LLM.
+        fallback: "Gọi module tính toán lâm sàng Python cục bộ đã ghim phiên bản kèm unit test đối chiếu hệ số với phác đồ."
+      - kind: cli
+        name: sglang-or-vllm
+        why: Phục vụ LLM y tế trọng số mở tại chỗ dưới tải đa người dùng bằng RadixAttention hoặc PagedAttention kèm FP8 KV-cache.
+        fallback: "Chỉ dùng llama.cpp hoặc Ollama cho thử nghiệm đơn người dùng ngoại tuyến và unit test cục bộ, không dùng cho sản xuất đa phiên."
+      - kind: cli
+        name: monai-deploy-cli
+        why: Đóng gói MONAI Application Package (MAP) có I/O DICOM/FHIR và siêu dữ liệu IHE AIR ModelInfo cho đường ống PACS/Triton.
+        fallback: "Chạy suy luận MONAI Core sau Triton hoặc worker DICOMweb FastAPI xuất DICOM-SEG và DICOM-SR hợp chuẩn."
+
 #: Gợi ý pack theo loại dự án — `scripts/packs.py --list` in ra để người chọn, không tự bật.
 project_types:
   crud-web-app: [market, product-design, backend, frontend, data, testing, ops, review-audit]

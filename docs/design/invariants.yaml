@@ -448,3 +448,81 @@ invariants:
       - tests/tools/test_team.py::test_chi_dieu_phoi_hoac_nguoi_moi_giao_viec
       - tests/tools/test_team.py::test_tra_loi_cap_nhat_trang_thai_va_viec_dang_cho
       - tests/tools/test_prime.py::test_prime_cho_biet_vi_tri_trong_doi_va_uu_tien_thu_giao_viec
+
+  - id: INV-D01
+    title: Du lieu PHI va egress LLM ngoai lanh tho bi chan o 3 tang
+    severity: critical
+    owner: R3
+    statement: >-
+      Kho ma nguon khong chua dinh danh PHI Viet Nam (CCCD, BHYT, MRN, SDT benh nhan) hay tep DICOM chua khu
+      nhan dang; duoi ho so vn-pdpl-2025 va healthcare-samd-intl, egress toi cloud LLM ngoai lanh tho bi chan.
+    enforcement: automated
+    enforced_by:
+      - tests/guards/healthcare/test_phi_egress.py::test_detects_vn_phi_patterns_without_false_positives
+      - tests/guards/healthcare/test_phi_egress.py::test_external_llm_egress_blocked_only_under_strict_profiles
+      - tests/guards/healthcare/test_phi_egress.py::test_dicom_header_deid_flags
+      - tests/guards/healthcare/test_phi_egress.py::test_repository_has_no_phi_violations
+
+  - id: INV-D02
+    title: May chu MCP trong .mcp.json phai tuan thu .mcp.profiles.yaml va compliance_profile
+    severity: critical
+    owner: R1
+    statement: >-
+      Moi may chu MCP hoat dong duoc phan loai ro trong .mcp.profiles.yaml (local-phi-safe hoac
+      public-research-only) va tuan thu gioi han cua compliance_profile dang ap dung.
+    enforcement: automated
+    enforced_by:
+      - tests/guards/healthcare/test_mcp_profiles.py::test_mcp_profiles_file_schema_and_no_secrets
+      - tests/guards/healthcare/test_mcp_profiles.py::test_active_mcp_json_complies_with_project_profile
+      - tests/guards/healthcare/test_mcp_profiles.py::test_policy_enforcement_rules
+
+  - id: INV-D03
+    title: Tinh toan lam sang dung hop cat Python va ghi EHR can provenance cung chu ky bac si
+    severity: critical
+    owner: R2
+    statement: >-
+      Ma agent/prompt tinh lieu hay thang diem lam sang duoi ho so y te phai dinh tuyen qua hop cat tat dinh;
+      thao tac ghi EHR qua MCP phai co truy vet nguon va xac nhan cua nhan vien y te truoc khi chot final.
+    enforcement: automated
+    enforced_by:
+      - tests/guards/healthcare/test_clinical_guards.py::test_calc_sandbox_guard_rules
+      - tests/guards/healthcare/test_clinical_guards.py::test_fhir_grounding_gate_rules
+      - tests/guards/healthcare/test_clinical_guards.py::test_repo_agent_code_passes_calc_sandbox_guard
+
+  - id: INV-D04
+    title: VN Core FHIR IG v0.10.0 phai ghim cuc bo bang SHA-256 va kiem tra do thi lien tai nguyen
+    severity: high
+    owner: R2
+    statement: >-
+      Cau hinh VN Core khong duoc dung `latest` hay goi 1.0.0 nam 2024; lockfile .tgz phai khop SHA-256;
+      validator kiem tra lech benh nhan, dao nguoc thoi gian, tham chieu Bundle va can doi tai chinh Claim/EOB.
+    enforcement: automated
+    enforced_by:
+      - tests/guards/healthcare/test_vncore_conformance.py::test_blocks_vncore_semver_and_registry_traps
+      - tests/guards/healthcare/test_vncore_conformance.py::test_tgz_lockfile_sha256_verification
+      - tests/guards/healthcare/test_vncore_conformance.py::test_bundle_graph_catches_single_resource_blind_spots
+      - tests/guards/healthcare/test_vncore_conformance.py::test_healthcare_interop_mcp_sync_complies_with_profiles
+
+  - id: INV-D05
+    title: Suy luan AI y te noi bo chan Ollama da phien va tap MEDS giu toan ven shard/thoi gian
+    severity: high
+    owner: R3
+    statement: >-
+      Cau hinh suy luan san xuat khong dung Ollama; du toan VRAM/KV-cache ro rang; tap du lieu MEDS
+      khong chia cat subject_id qua nhieu shard, dam bao lien ke va sap xep thoi gian khong giam.
+    enforcement: automated
+    enforced_by:
+      - tests/guards/research/test_clinical_ai_guards.py::test_vram_kv_cache_math_and_prod_serving_audit
+      - tests/guards/research/test_clinical_ai_guards.py::test_meds_structural_and_split_invariants
+      - tests/guards/research/test_clinical_ai_guards.py::test_clinical_ai_pack_mcp_integration_complies_with_strict_profiles
+
+  - id: INV-D06
+    title: Nghien cuu AI y sinh tach tap cap benh nhan/co so, du manifest tai lap va bao toan data/raw
+    severity: high
+    owner: R2
+    statement: >-
+      Phan tach train/val/test/external_test khong ro ri patient_id hay site_id; manifest tai lap du
+      git_sha, dataset_hash, seeds, CI 95%, calibration, subgroups; script R khong ghi de data/raw.
+    enforcement: automated
+    enforced_by:
+      - tests/guards/research/test_clinical_ai_guards.py::test_research_anti_leakage_manifest_r_and_claim_guards

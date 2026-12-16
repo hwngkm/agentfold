@@ -12,6 +12,11 @@ bash scripts/_pyrun.sh -m tools.agentctl check-scope --staged
 status=$?
 if [ "$status" -eq 3 ]; then
   echo "⚠️  agentctl thiếu môi trường (PyYAML?) — bỏ qua kiểm phạm vi cục bộ; CI vẫn kiểm." >&2
-  exit 0
+  status=0
 fi
-exit "$status"
+if [ "$status" -ne 0 ]; then
+  exit "$status"
+fi
+
+bash scripts/_pyrun.sh scripts/hooks/phi_egress_guard.py --staged || exit 1
+exit 0

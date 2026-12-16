@@ -32,6 +32,36 @@
             "timeout": 10
           }
         ]
+      },
+      {
+        "matcher": "write_file|edit_file|write_to_file|replace_file_content|multi_replace_file_content|run_command|mcp__.*|call_mcp_tool",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python -m tools.agentctl.agy_hook guard_phi_egress",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "write_file|edit_file|write_to_file|replace_file_content|multi_replace_file_content",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python -m tools.agentctl.agy_hook guard_calc_sandbox",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "mcp__.*fhir.*|.*fhir_create.*|.*fhir_update.*|.*ehr_write.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python -m tools.agentctl.agy_hook guard_fhir_grounding",
+            "timeout": 10
+          }
+        ]
       }
     ],
     "PostToolUse": [

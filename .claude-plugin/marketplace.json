@@ -83,6 +83,16 @@
       "name": "market",
       "source": "./packs/market",
       "description": "Nghiên cứu thị trường — skill: market-research, competitor-analysis."
+    },
+    {
+      "name": "healthcare-interop",
+      "source": "./packs/healthcare-interop",
+      "description": "Liên thông Y tế & Y tế Số Việt Nam (FHIR, BHYT, openEHR, DICOMweb) — skill: vn-core-fhir-conformance, bhyt-xml130-qd697-mapping, openehr-fhir-dicom-stack, dual-path-dicom-deid."
+    },
+    {
+      "name": "clinical-ai-ml",
+      "source": "./packs/clinical-ai-ml",
+      "description": "Suy luận AI Lâm sàng, MONAI MAP & Lưới canh Nghiên cứu — skill: onprem-clinical-inference-sizing, monai-deploy-map-pipeline, fhir-to-omop-meds-etl, clinical-research-repro-guards."
     }
   ]
 }
