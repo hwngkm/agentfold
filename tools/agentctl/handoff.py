@@ -80,3 +80,29 @@ def collect_facts(repo: Path) -> dict[str, str]:
         "dirty_count": str(len(dirty)),
         "unpushed": unpushed or "không rõ (nhánh chưa có upstream)",
     }
+
+
+def format_gsd_checkpoint_section(
+    *,
+    locked_decisions: tuple[str, ...] | list[str] = (),
+    deferred_ideas: tuple[str, ...] | list[str] = (),
+    wave: str = "",
+    state_checkpoint: str = "",
+) -> str:
+    """Tao khoi GSD-Atomic tuy chon cho ban giao (<= 400 token de `/clear` tiep noi tuc thi)."""
+    lines = ["## Trang thai GSD-Atomic (<= 400 token)"]
+    if wave:
+        lines.append(f"- **Wave:** {wave.strip()}")
+    if locked_decisions:
+        lines.append("- **Locked Decisions:**")
+        for item in locked_decisions:
+            lines.append(f"  - {item.strip()}")
+    if deferred_ideas:
+        lines.append("- **Deferred Ideas:**")
+        for item in deferred_ideas:
+            lines.append(f"  - {item.strip()}")
+    if state_checkpoint:
+        lines.append(f"- **State Checkpoint:** {state_checkpoint.strip()}")
+    if len(lines) == 1:
+        lines.append("- (khong co muc GSD-Atomic bo sung)")
+    return "\n".join(lines)

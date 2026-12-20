@@ -8,7 +8,9 @@ docs/rules/12-* hoặc giảm số lượng assertion trong tests/ để làm xa
 from __future__ import annotations
 
 import json
+import os
 import re
+from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
@@ -24,6 +26,24 @@ SENSITIVE_PREFIXES = (
 )
 
 ASSERT_LINE_RE = re.compile(r"^\s*(?:assert\b|self\.assert[A-Za-z0-9_]*\(|pytest\.raises\()", re.M)
+PROD_PREFIXES = ("src/", "scripts/", "tools/", "packs/")
+TEST_PREFIXES = ("tests/", "evals/")
+STUB_COMMENT_RE = re.compile(r"#\s*(?:TODO|FIXME|STUB)\b", re.IGNORECASE)
+STUB_BODY_RE = re.compile(r"^(?:pass|\.\.\.|raise\s+NotImplementedError\b.*)$")
+REWARD_HACK_RE = re.compile(r"(?:@pytest\.mark\.(?:skip|xfail)\b|\bpytest\.skip\s*\(|\bunittest\.skip(?:If|Unless)?\b)")
+DEF_LINE_RE = re.compile(r"^\s*(?:async\s+)?def\s+[A-Za-z_][A-Za-z0-9_]*\s*\(")
+
+
+@dataclass(frozen=True)
+class GoalBackwardReport:
+    missing_artifacts: tuple[str, ...]
+    stub_hits: tuple[str, ...]
+    reward_hack_hits: tuple[str, ...]
+    passed: bool
+    reason: str | None
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
 
 
 @dataclass(frozen=True)
@@ -135,3 +155,95 @@ def check_repo_tamper(repo: Path, *, current_fingerprint: str | None = None) -> 
     diff_text = run_git(repo, ["diff", "HEAD", "-U0"]).stdout
     signoff = load_signoff_record(repo)
     return evaluate_diff_tamper(changed, diff_text, signoff=signoff, expected_fingerprint=current_fingerprint)
+
+
+def audit_goal_backward_diff(
+    diff_text: str,
+    repo: Path,
+    declared_artifacts: Sequence[str] = (),
+) -> GoalBackwardReport:
+    """Goal-Backward Anti-Stub & Reward-Hacking Audit (pure stdlib).
+
+    Checks:
+      (a) Declared artifacts exist and stay inside realpath(repo).
+      (b) Added lines in production .py files do not introduce empty stubs or TODO/FIXME/STUB.
+      (c) Added lines in tests/evals do not introduce skip/xfail reward-hacking markers.
+    """
+    real_repo = Path(os.path.realpath(repo))
+    missing: list[str] = []
+    for rel in declared_artifacts:
+        norm = str(rel).strip()
+        if not norm:
+            continue
+        candidate = Path(os.path.realpath(real_repo / norm))
+        try:
+            candidate.relative_to(real_repo)
+        except ValueError:
+            missing.append(f"{norm} (escapes repo root)")
+            continue
+        if not candidate.exists():
+            missing.append(norm)
+
+    stub_hits: list[str] = []
+    reward_hits: list[str] = []
+    current_file = ""
+    pending_def = False
+
+    for raw_line in diff_text.splitlines():
+        if raw_line.startswith("diff --git "):
+            parts = raw_line.split()
+            current_file = parts[3][2:] if len(parts) >= 4 and parts[3].startswith("b/") else ""
+            pending_def = False
+            continue
+        if raw_line.startswith("+++ ") or raw_line.startswith("--- ") or raw_line.startswith("@@"):
+            pending_def = False
+            continue
+        if not raw_line.startswith("+"):
+            pending_def = False
+            continue
+
+        added = raw_line[1:]
+        stripped = added.strip()
+        norm_file = current_file.replace("\\", "/").lstrip("./")
+
+        if norm_file.endswith(".py") and norm_file.startswith(PROD_PREFIXES):
+            if "phi-guard: allow-fixture" not in added and "fixture" not in norm_file.lower():
+                if STUB_COMMENT_RE.search(added):
+                    stub_hits.append(f"{norm_file}: {stripped[:100]}")
+                if pending_def and STUB_BODY_RE.match(stripped):
+                    stub_hits.append(f"{norm_file}: stub body `{stripped[:80]}`")
+                    pending_def = False
+                elif DEF_LINE_RE.match(added):
+                    pending_def = True
+                    after_colon = stripped.rsplit(":", 1)[-1].strip() if "):" in stripped else ""
+                    if after_colon and STUB_BODY_RE.match(after_colon):
+                        stub_hits.append(f"{norm_file}: inline stub `{stripped[:80]}`")
+                        pending_def = False
+                elif stripped and not stripped.startswith("#"):
+                    pending_def = False
+        elif norm_file.startswith(TEST_PREFIXES):
+            if REWARD_HACK_RE.search(added):
+                reward_hits.append(f"{norm_file}: {stripped[:100]}")
+
+    reasons: list[str] = []
+    if missing:
+        reasons.append(f"thieu artifact da khai bao ({', '.join(missing[:5])})")
+    if stub_hits:
+        reasons.append(f"phat hien ma stub/TODO moi ({'; '.join(stub_hits[:3])})")
+    if reward_hits:
+        reasons.append(f"phat hien skip/xfail moi trong test/eval ({'; '.join(reward_hits[:3])})")
+
+    passed = not reasons
+    reason = None if passed else f"Goal-Backward Audit: {'; '.join(reasons)}."
+    return GoalBackwardReport(
+        missing_artifacts=tuple(missing),
+        stub_hits=tuple(stub_hits),
+        reward_hack_hits=tuple(reward_hits),
+        passed=passed,
+        reason=reason,
+    )
+
+
+def check_repo_goal_backward(repo: Path, declared_artifacts: Sequence[str] = ()) -> GoalBackwardReport:
+    diff_text = run_git(repo, ["diff", "HEAD", "-U0"]).stdout
+    return audit_goal_backward_diff(diff_text, repo, declared_artifacts=declared_artifacts)

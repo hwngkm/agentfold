@@ -111,6 +111,25 @@ server_catalog:
     phi_boundary: no-phi-input
     notes: "Chuyen tiep truy van toi WHO/NLM API cong khai. Chi gui ma thuat ngu thuan tuy."
 
+  hipporag-mcp:
+    profile: local-phi-safe
+    transport: stdio
+    phi_boundary: local-only
+    enabled_by_default: false
+    command: "uvx --python 3.12 --from 'hipporag[mcp] @ git+https://github.com/OSU-NLP-Group/HippoRAG' hipporag-mcp"
+    llm_base_url: "http://127.0.0.1:9931/v1"
+    notes: "Graph RAG cuc bo tro toi llama-server cong 9931."
+
+  laya-serve:
+    profile: local-phi-safe
+    transport: http-local
+    endpoint: "http://127.0.0.1:8888/v1/systemone"
+    phi_boundary: local-only
+    enabled_by_default: false
+    healthcheck_timeout_ms: 50
+    fallback: "deterministic-heuristics"
+    notes: "Dich vu System-1 Laya chay CPU cuc bo, dung truong probabilities."
+
 
 
 # ---------------------------------------------------------------------------

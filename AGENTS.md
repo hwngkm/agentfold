@@ -51,6 +51,14 @@ python -m tools.agentctl release ABC-01
 
 **Dung ngay va mo cau hoi** khi: can sua file ngoai pham vi; thieu nguon con so nghiep vu; tai lieu mau thuan; luoi canh do; hoac yeu cau trai bat bien.
 
+### Bo dinh tuyen 3 lan (3-Lane Task Complexity Router)
+
+| Lan | Dieu kien | Quy trinh (khong tao `_bmad/` hay `.planning/`) |
+|---|---|---|
+| Lane 0 (Direct) | Sua `<= 2` tep, yeu cau ro | Di thang vao code + pytest; khong tao tai lieu trung gian. |
+| Lane 1 (GSD-Atomic) | Yeu cau ro, `>= 3` tep hoac nhieu buoc | Ghi `locked_decisions`, `deferred_ideas`, `wave`, `state_checkpoint` (<= 400 token); cat 2-3 buoc nguyen tu (`--chunked`), moi buoc tren ngu canh sach (<= 35% cua so 16K) va commit rieng. |
+| Lane 2 (BMAD-Lite) | Yeu cau mo ho / da phan he | Goi toi da 2-3 vai tro san co de chot kien truc va `locked_decisions`, sau do ha ngay ve Lane 1. |
+
 ## 5. Ranh gioi kien truc & Lenh hay dung
 
 - Ranh gioi (`contracts/boundaries.yaml`): `api -> agents -> llm` (SDK LLM chi o `src/llm`); `agents/db -> domain` (tat dinh, khong I/O); `core` doc lap.

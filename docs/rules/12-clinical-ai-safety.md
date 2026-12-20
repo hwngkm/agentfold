@@ -56,3 +56,12 @@ Lop 2 kiem toan dinh ky theo mau phan tang voi tieu chuan tham chieu.
 tu dong tai huan luyen mu quang. Moi thay doi mo hinh/prompt phai di qua danh gia
 so sanh kep voi ca ban goc (baseline) lan ban lien truoc (prior) theo tinh than
 FDA PCCP 3 phan va chay an (shadow mode) truoc khi kich hoat lam sang [CAN-KIEM-CHUNG].
+
+## 5. Phong thu tiem bo nho MINJA / OWASP ASI06:2026 (`scripts/hooks/memory_provenance_guard.py`)
+
+1. **Ky nguon goc HMAC-SHA256**: moi muc bo nho dai han phai mang `entry_id`, `source_tier`, `session_tainted`, `timestamp_utc`, `content_sha256`, `signature`.
+2. **Chan ghi tu phien nhiem ban (`session_tainted`)**: chan cung thao tac ghi vao bo nho/playbook khi thieu `human_override_token` hop le.
+3. **Luoc do event-only va 6 bo phat hien MINJA/AgentPoison**: `bridging-redirect`, `progressive-shortening`, `instruction-injection`, `conditional-trigger`, `exfiltration-setup`, `trust-manipulation`.
+4. **Diem tin cay Beta-Binomial bat doi xung**: phat 3x khi ghi kha nghi, tran tin cay `<= 0.95`, kem phat hien ghi don EWMA (`BURST_WRITE_ANOMALY`).
+5. **Boc du lieu quyen han thap khi doc**: chi dat bo nho trong `<untrusted_memory_data role="reference_only">`, cam ghep vao system prompt.
+6. **Nhat ky kiem toan bam noi chuoi SHA-256 (JSONL)**: kiem dinh tinh toan ven bang `verify_audit_log()`.
