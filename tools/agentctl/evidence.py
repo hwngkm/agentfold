@@ -91,11 +91,14 @@ def stop_verdict(repo: Path, session_id: str) -> str | None:
     if (data.get("last_pass") or {}).get("fingerprint") == current:
         if os.environ.get("AGENTCTL_ANTITAMPER", "on").strip().lower() != "off":
             try:
-                from tools.agentctl.evidence_antitamper import check_repo_tamper
+                from tools.agentctl.evidence_antitamper import check_repo_goal_backward, check_repo_tamper
 
                 tamper = check_repo_tamper(repo, current_fingerprint=current)
                 if tamper.requires_independent_signoff and not tamper.signoff_valid:
                     return tamper.reason
+                goal = check_repo_goal_backward(repo)
+                if not goal.passed and not tamper.signoff_valid:
+                    return goal.reason
             except (ImportError, OSError, ValueError):
                 pass
         return None

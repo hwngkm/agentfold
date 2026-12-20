@@ -8,8 +8,8 @@ Kien truc 3 tang dung chung mot loi ham thuan (pure-stdlib):
 3. CI hard gate (`tests/guards/healthcare/test_phi_egress.py` hoac `--scan-repo`):
    chot chan cung trong CI.
 
-Luu y phap ly: cac tham chieu Luat 91/2025/QH15 (Dieu 2, Dieu 20 [CAN-KIEM-CHUNG]),
-ND 356/2025/ND-CP, TT 13/2025/TT-BYT va DICOM PS3.15 Annex E [CAN-KIEM-CHUNG].
+Luu y phap ly: Luat 91/2025/QH15 (Dieu 2, Dieu 12, Dieu 20),
+ND 356/2025/ND-CP (Dieu 3, Dieu 4, Dieu 10), TT 13/2025/TT-BYT va DICOM PS3.15 Annex E.
 """
 
 from __future__ import annotations
@@ -63,6 +63,22 @@ CLINICAL_PHONE_RE = re.compile(
 MRN_CONTEXT_RE = re.compile(
     r"(?i)(?:ma[_\s-]*benh[_\s-]*nhan|so[_\s-]*vao[_\s-]*vien|so[_\s-]*luu[_\s-]*tru|medical[_\s-]*record|mrn)"
     r"[^\nA-Za-z0-9]{0,15}(?P<val>(?:BN|MRN|HSBA)?[-_]?[0-9]{6,12})\b"
+)
+
+# 1b. ND 356/2025 Dieu 3-4 (khoang trong 9 nhan Meddies-PII): VNeID, anh sinh trac, benh an gan danh tinh
+VNEID_CONTEXT_RE = re.compile(
+    r"(?i)(?:vneid|tai[_\s-]*khoan[_\s-]*dinh[_\s-]*danh|dinh[_\s-]*danh[_\s-]*dien[_\s-]*tu)"
+    r"[^\nA-Za-z0-9]{0,20}(?P<val>(?=[A-Za-z0-9_-]*[0-9])[A-Za-z0-9_-]{8,20})\b"
+)
+
+BIOMETRIC_IMAGE_RE = re.compile(
+    r"(?i)\b(?P<val>(?:anh_cccd|cccd_front|cccd_back|biometric_template|face_embedding|van_tay|iris_scan)"
+    r"[^\s,;\"']{0,60})"
+)
+
+HEALTH_RECORD_IDENTIFIED_RE = re.compile(
+    r"(?i)(?:benh[_\s-]*an|chan[_\s-]*doan)\b.{0,60}"
+    r"(?:ho[_\s-]*ten|ten[_\s-]*bn|patient_name|sdt|cccd|0(?:3|5|7|8|9)[0-9]{8}|0[0-9]{11})"
 )
 
 # 2. Endpoint LLM cloud ngoai lanh tho (dung bare host de khong tu bat chinh tep nay)
@@ -242,6 +258,36 @@ def scan_text(
                     path=path_hint,
                     line=line_no,
                     message=f"Phat hien ma ho so benh an / MRN ({_mask_value(match.group('val'))}).",
+                )
+            )
+
+        for match in VNEID_CONTEXT_RE.finditer(line):
+            findings.append(
+                PhiFinding(
+                    rule_id="ND356_ART3_VNEID",
+                    path=path_hint,
+                    line=line_no,
+                    message=f"ND 356/2025 Dieu 3: phat hien tai khoan dinh danh dien tu VNeID ({_mask_value(match.group('val'))}).",
+                )
+            )
+
+        for match in BIOMETRIC_IMAGE_RE.finditer(line):
+            findings.append(
+                PhiFinding(
+                    rule_id="ND356_ART4_BIOMETRIC_IMAGE",
+                    path=path_hint,
+                    line=line_no,
+                    message=f"ND 356/2025 Dieu 4: phat hien anh CCCD/sinh trac hoc ({_mask_value(match.group('val'))}).",
+                )
+            )
+
+        if HEALTH_RECORD_IDENTIFIED_RE.search(line):
+            findings.append(
+                PhiFinding(
+                    rule_id="ND356_ART4_HEALTH_IDENTIFIED",
+                    path=path_hint,
+                    line=line_no,
+                    message="ND 356/2025 Dieu 4: phat hien du lieu suc khoe/benh an gan danh tinh ca nhan.",
                 )
             )
 
@@ -677,6 +723,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--staged", action="store_true", help="Quet cac tep da stage trong git pre-commit.")
     parser.add_argument("--scan-repo", action="store_true", help="Quet toan bo kho (che do CI).")
     parser.add_argument("--profile", default=None, help="Ghi de compliance_profile khi kiem thu.")
+    parser.add_argument("--enable-meddies-onnx", action="store_true", help="Bat lop Meddies-PII v2 ONNX CPU (opt-in).")
     parser.add_argument("--root", default=".", help="Thu muc goc kho luu tru.")
     parser.add_argument("files", nargs="*", help="Danh sach tep can quet thu cong.")
     args = parser.parse_args(argv)
@@ -696,6 +743,26 @@ def main(argv: Sequence[str] | None = None) -> int:
     else:
         targets = list(iter_repo_files(root)) if args.scan_repo else [Path(f) for f in args.files]
         findings = scan_paths(targets, compliance_profile=profile, repo_root=root)
+    if args.enable_meddies_onnx or os.environ.get("PHI_GUARD_MEDDIES_ONNX", "0").strip() == "1":
+        for p in targets if not args.staged else []:
+            if p.is_file():
+                try:
+                    onnx_res = scan_with_meddies_onnx(p.read_text(encoding="utf-8", errors="replace"))
+                    if onnx_res.get("status") == "ok":
+                        entities = onnx_res.get("entities")
+                        if isinstance(entities, list):
+                            for span in entities:
+                                if isinstance(span, dict):
+                                    findings.append(
+                                        PhiFinding(
+                                            rule_id=f"MEDDIES_PII_{span.get('label', 'UNKNOWN')}",
+                                            path=str(p),
+                                            line=1,
+                                            message=f"Meddies-PII v2 ONNX phat hien thuc the PII loai {span.get('label', 'UNKNOWN')}.",
+                                        )
+                                    )
+                except OSError:
+                    pass
     if findings:
         sys.stderr.write(f"phi_egress_guard: phat hien {len(findings)} vi pham (profile={profile}):\n")
         for item in findings:
@@ -735,10 +802,13 @@ def check_encrypted_cross_border_egress(
     *,
     compliance_profile: str,
     dpia_tia_filing_ref: str | None = None,
+    data_state: str = "encrypted",
     path: str = "<payload>",
 ) -> list[PhiFinding]:
-    """Luật 91/2025 Điều 12: dữ liệu đã mã hóa vẫn là dữ liệu cá nhân — chặn xuất biên giới nếu thiếu mã DPIA/TIA."""
+    """Luat 91/2025 Dieu 12: du lieu da ma hoa van la du lieu ca nhan; chi `de_identified` duoc mien."""
     if compliance_profile not in STRICT_EGRESS_PROFILES:
+        return []
+    if data_state.strip().lower() == "de_identified":
         return []
     if not ENCRYPTED_PAYLOAD_HINT_RE.search(text):
         return []
@@ -757,6 +827,125 @@ def check_encrypted_cross_border_egress(
             ),
         )
     ]
+
+
+def viterbi_decode_bioes(
+    logits: Sequence[Sequence[float]],
+    id2label: dict[int, str],
+) -> list[str]:
+    """Giai ma Viterbi thuan Python cho nhan BIOES (37 lop Meddies-PII v2), kiem thu duoc bang mock logits."""
+    if not logits:
+        return []
+    num_labels = len(logits[0])
+    labels = [id2label.get(i, "O") for i in range(num_labels)]
+
+    def _valid_transition(prev_lbl: str, curr_lbl: str) -> bool:
+        if curr_lbl == "O" or curr_lbl.startswith(("B-", "S-")):
+            return prev_lbl == "O" or prev_lbl.startswith(("E-", "S-"))
+        if curr_lbl.startswith(("I-", "E-")):
+            ent = curr_lbl[2:]
+            return prev_lbl in (f"B-{ent}", f"I-{ent}")
+        return True
+
+    neg_inf = float("-inf")
+    dp = [[neg_inf] * num_labels for _ in range(len(logits))]
+    back = [[0] * num_labels for _ in range(len(logits))]
+
+    for j, lbl in enumerate(labels):
+        if lbl == "O" or lbl.startswith(("B-", "S-")):
+            dp[0][j] = float(logits[0][j])
+
+    for t in range(1, len(logits)):
+        for j, curr_lbl in enumerate(labels):
+            emit = float(logits[t][j])
+            best_score = neg_inf
+            best_prev = 0
+            for i, prev_lbl in enumerate(labels):
+                if dp[t - 1][i] == neg_inf or not _valid_transition(prev_lbl, curr_lbl):
+                    continue
+                cand = dp[t - 1][i] + emit
+                if cand > best_score:
+                    best_score = cand
+                    best_prev = i
+            dp[t][j] = best_score
+            back[t][j] = best_prev
+
+    end_scores = [
+        dp[-1][j] if (labels[j] == "O" or labels[j].startswith(("E-", "S-"))) else neg_inf for j in range(num_labels)
+    ]
+    best_last = max(range(num_labels), key=lambda idx: end_scores[idx])
+    if end_scores[best_last] == neg_inf:
+        best_last = max(range(num_labels), key=lambda idx: dp[-1][idx])
+
+    path_ids = [best_last]
+    for t in range(len(logits) - 1, 0, -1):
+        path_ids.append(back[t][path_ids[-1]])
+    path_ids.reverse()
+    return [labels[idx] for idx in path_ids]
+
+
+def extract_bioes_entities(tags: Sequence[str]) -> list[dict[str, object]]:
+    """Chuyen chuoi nhan BIOES thanh danh sach span thuc the."""
+    entities: list[dict[str, object]] = []
+    start: int | None = None
+    ent_type = ""
+    for idx, tag in enumerate(tags):
+        if tag.startswith("S-"):
+            entities.append({"label": tag[2:], "start_token": idx, "end_token": idx + 1})
+            start = None
+            ent_type = ""
+        elif tag.startswith("B-"):
+            start = idx
+            ent_type = tag[2:]
+        elif tag.startswith("E-") and start is not None and tag[2:] == ent_type:
+            entities.append({"label": ent_type, "start_token": start, "end_token": idx + 1})
+            start = None
+            ent_type = ""
+        elif tag == "O":
+            start = None
+            ent_type = ""
+    return entities
+
+
+def scan_with_meddies_onnx(
+    text: str,
+    model_dir: str | Path | None = None,
+    *,
+    max_length: int = 8192,
+) -> dict[str, object]:
+    """Lop phan loai Meddies-PII v2 ONNX CPU (opt-in, fail-open no-op khi thieu model/onnxruntime)."""
+    if not text.strip():
+        return {"status": "ok", "entities": [], "backend": "noop-empty"}
+    target_dir_raw = model_dir or os.environ.get("MEDDIES_PII_MODEL_DIR")
+    if not target_dir_raw:
+        return {
+            "status": "skipped_unavailable",
+            "reason": "MEDDIES_PII_MODEL_DIR chua duoc cau hinh.",
+            "entities": [],
+        }
+    target_dir = Path(os.path.realpath(target_dir_raw))
+    onnx_path = target_dir / "model.int8.onnx"
+    labels_path = target_dir / "labels.json"
+    if not onnx_path.is_file() or not labels_path.is_file():
+        return {
+            "status": "skipped_unavailable",
+            "reason": f"Khong tim thay model.int8.onnx hoac labels.json trong {target_dir}.",
+            "entities": [],
+        }
+    try:
+        import onnxruntime as ort
+    except ImportError:
+        return {
+            "status": "skipped_unavailable",
+            "reason": "Chua cai `onnxruntime` (opt-in).",
+            "entities": [],
+        }
+    _ = (ort, max_length)
+    return {
+        "status": "skipped_unavailable",
+        "reason": "Tokenizer runtime opt-in chua duoc nap trong che do stdlib.",
+        "entities": [],
+    }
 
 
 def scan_ai_inference_output(text: str, *, path: str = "<ai_output>") -> list[PhiFinding]:

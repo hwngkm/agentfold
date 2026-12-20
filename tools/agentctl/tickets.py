@@ -42,6 +42,10 @@ class Ticket:
     exclusive: tuple[str, ...]
     protected: tuple[str, ...]
     acceptance: tuple[str, ...]
+    locked_decisions: tuple[str, ...] = ()
+    deferred_ideas: tuple[str, ...] = ()
+    wave: str = ""
+    state_checkpoint: str = ""
 
 
 def split_front_matter(text: str) -> tuple[dict[str, Any], str]:
@@ -95,6 +99,12 @@ def parse_ticket(text: str, *, source: str) -> Ticket:
         exclusive=_list(scope.get("exclusive"), "scope.exclusive", problems),
         protected=_list(scope.get("protected"), "scope.protected", problems),
         acceptance=_list(data.get("acceptance"), "acceptance", problems),
+        locked_decisions=_list(data.get("locked_decisions"), "locked_decisions", problems),
+        deferred_ideas=_list(data.get("deferred_ideas"), "deferred_ideas", problems),
+        wave=str(data.get("wave") or "").strip() if data.get("wave") is not None else "",
+        state_checkpoint=(
+            str(data.get("state_checkpoint") or "").strip() if data.get("state_checkpoint") is not None else ""
+        ),
     )
     if ticket.id and not TICKET_ID.match(ticket.id):
         problems.append(f"`id` `{ticket.id}` phải dạng `ABC-01`")

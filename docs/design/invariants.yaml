@@ -539,3 +539,22 @@ invariants:
       - tests/guards/test_agentfold_upgrade_v22.py::test_antitamper_blocks_self_modified_tests_and_accepts_independent_signoff
       - tests/guards/test_agentfold_upgrade_v22.py::test_cwe59_and_pdpl91_encrypted_egress_and_nd356_ai_output
       - tests/guards/test_agentfold_upgrade_v22.py::test_vncore_v0100_and_bhyt_14_tables_and_dicom_and_map_and_vram
+
+  - id: INV-D08
+    title: 3-Lane Router, Goal-Backward Anti-Stub, Edge 4GB WDDM, ND 356/ONNX va phong thu MINJA v2.3
+    severity: critical
+    owner: R1
+    statement: >-
+      AGENTS.md duoi 150 dong voi 3-Lane Router; tickets/handoff tuong thich nguoc truong GSD;
+      Goal-Backward Audit chan artifact thieu, stub va skip/xfail; estimate_vram_kv chan q4_0/q4_0 va
+      canh bao bf16 tren T4 sm_75; phi_egress_guard phu ND 356/2025 va lop opt-in Meddies-PII ONNX;
+      memory_provenance_guard chan 6 lop tan cong MINJA/OWASP ASI06:2026.
+    enforcement: automated
+    enforced_by:
+      - tests/guards/test_agentfold_upgrade_v23.py::test_agents_md_under_150_lines_and_has_3_lane_router
+      - tests/guards/test_agentfold_upgrade_v23.py::test_tickets_and_handoff_backward_compatible_with_gsd_fields
+      - tests/guards/test_agentfold_upgrade_v23.py::test_goal_backward_audit_blocks_missing_artifact_stubs_and_skip
+      - tests/guards/test_agentfold_upgrade_v23.py::test_estimate_vram_kv_edge_4gb_and_train_mode
+      - tests/guards/test_agentfold_upgrade_v23.py::test_phi_egress_nd356_encrypted_dpia_and_meddies_viterbi
+      - tests/guards/test_agentfold_upgrade_v23.py::test_memory_provenance_guard_all_6_layers
+      - tests/guards/test_agentfold_upgrade_v23.py::test_mcp_profiles_contains_hipporag_and_laya

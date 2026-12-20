@@ -47,4 +47,8 @@ python packs/clinical-ai-ml/skills/onprem-clinical-inference-sizing/scripts/esti
 
 python packs/clinical-ai-ml/skills/onprem-clinical-inference-sizing/scripts/estimate_vram_kv.py \
   --check-config path/to/docker-compose.yml
+
+# Edge 4 GB VRAM (Windows WDDM 3.30 GiB ceiling, llama-server port 9931)
+python packs/clinical-ai-ml/skills/onprem-clinical-inference-sizing/scripts/estimate_vram_kv.py \
+  --edge-4gb-wddm --preset gemma-4-e2b --ple-cpu-offload --kv-k-type q8_0 --kv-v-type q4_0
 ```
