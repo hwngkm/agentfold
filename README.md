@@ -211,7 +211,7 @@ bằng `python scripts/packs.py --sync-marketplace`; lưới canh `tests/tools/t
 |---|---|---|---|
 | Codex CLI | `AGENTS.md` | tự nạp `.agents/skills/` | có (`.codex/hooks.json`) |
 | Claude Code | `CLAUDE.md` → `@AGENTS.md` | tự nạp `.claude/skills/` + plugin/MCP | có (`.claude/settings.json`) |
-| Gemini CLI | `.gemini/settings.json` → `AGENTS.md` | tự nạp `.agents/skills/` | có (`BeforeTool`) |
+| Gemini CLI | `.gemini/settings.json` → `AGENTS.md` | tự nạp `.agents/skills/` | có (`BeforeTool`), chỉ khi mở ở thư mục gốc của repo: mở ở thư mục con thì Gemini không đọc tệp cấu hình này |
 | GitHub Copilot, Cursor, Antigravity, OpenCode | `AGENTS.md` (+ adapter) | tự nạp `.agents/skills/` | không — bị chặn ở pre-commit và CI |
 | Aider, Windsurf, Zed, Jules… | `AGENTS.md` (+ adapter) | `SKILLS.md` → mở SKILL.md | không — bị chặn ở pre-commit và CI |
 

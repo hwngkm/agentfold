@@ -441,7 +441,7 @@ def _text_after(before: str, tool_input: Mapping[str, Any]) -> str:
     return text
 
 
-def _patch_writes(patch: str) -> list[tuple[str, str]]:
+def patch_writes(patch: str) -> list[tuple[str, str]]:
     """Cac cap (tep dich, dong them vao) trong ban va `apply_patch` cua Codex."""
     writes: list[tuple[str, list[str]]] = []
     for line in patch.splitlines():
@@ -457,7 +457,7 @@ def _patch_writes(patch: str) -> list[tuple[str, str]]:
 
 def _patch_problems(patch: str, *, root: Path, secret: str) -> list[str]:
     problems: list[str] = []
-    for path, added in _patch_writes(patch):
+    for path, added in patch_writes(patch):
         if is_memory_path(path):
             before = _read_text(root / path)
             problems += store_write_problems(path, before, f"{before}\n{added}", secret=secret)

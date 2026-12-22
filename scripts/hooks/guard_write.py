@@ -33,6 +33,14 @@ _PATCH_FILE = re.compile(r"^\*\*\* (?:Add|Update|Delete) File: (.+?)\s*$", re.MU
 _PATCH_MOVE = re.compile(r"^\*\*\* Move to: (.+?)\s*$", re.MULTILINE)
 
 
+def _patch_text(tool_input: dict[str, Any]) -> str:
+    """Bản vá `apply_patch` nằm trong `command` (chuỗi hoặc danh sách); chuỗi rỗng khi lệnh không phải bản vá."""
+    command = tool_input.get("command")
+    if isinstance(command, list):
+        command = "\n".join(part for part in command if isinstance(part, str))
+    return command if isinstance(command, str) and "*** Begin Patch" in command else ""
+
+
 def target_paths(payload: dict[str, Any]) -> list[str]:
     """Đường dẫn mà lượt gọi công cụ sắp ghi, bất kể công cụ nào gửi payload."""
     tool_input = payload.get("tool_input") or payload.get("toolInput") or {}
@@ -46,16 +54,18 @@ def target_paths(payload: dict[str, Any]) -> list[str]:
     for edit in tool_input.get("edits") or []:
         if isinstance(edit, dict) and isinstance(edit.get("file_path"), str):
             paths.append(edit["file_path"])
-    command = tool_input.get("command")
-    if isinstance(command, list):
-        command = "\n".join(part for part in command if isinstance(part, str))
-    if isinstance(command, str) and "*** Begin Patch" in command:
-        paths += _PATCH_FILE.findall(command) + _PATCH_MOVE.findall(command)
-    return paths
+    patch = _patch_text(tool_input)
+    return paths + _PATCH_FILE.findall(patch) + _PATCH_MOVE.findall(patch)
 
 
-def new_texts(payload: dict[str, Any]) -> list[str]:
-    """Nội dung mà lượt gọi công cụ sắp ghi (Write `content`, Edit `new_string`, patch...), để phát hiện tự duyệt kế hoạch."""
+def new_texts(payload: dict[str, Any], target: str) -> list[str]:
+    """Nội dung sắp ghi vào `target` (Write `content`, Edit `new_string`, patch...), để phát hiện tự duyệt kế hoạch.
+
+    Với bản vá chỉ lấy các dòng THÊM vào chính `target`, đã bỏ dấu `+`: dòng ngữ cảnh, dòng bị xoá và phần của
+    tệp khác không phải nội dung mới của tệp này.
+    """
+    from scripts.hooks.memory_provenance_guard import patch_writes
+
     tool_input = payload.get("tool_input") or payload.get("toolInput") or {}
     if not isinstance(tool_input, dict):
         return []
@@ -65,12 +75,7 @@ def new_texts(payload: dict[str, Any]) -> list[str]:
         for edit in tool_input.get("edits") or []
         if isinstance(edit, dict) and isinstance(v := edit.get("new_string"), str)
     ]
-    command = tool_input.get("command")
-    if isinstance(command, list):
-        command = "\n".join(part for part in command if isinstance(part, str))
-    if isinstance(command, str) and "*** Begin Patch" in command:
-        texts.append(command)
-    return texts
+    return texts + [added for path, added in patch_writes(_patch_text(tool_input)) if path == target]
 
 
 def _nearest_existing_dir(path: Path) -> Path:
@@ -140,7 +145,7 @@ def decide(payload: dict[str, Any], *, cwd: Path) -> tuple[int, str]:
             rel = Path(os.path.realpath(path)).relative_to(Path(os.path.realpath(repo))).as_posix()
         except ValueError:
             continue
-        found += problems_for(repo, rel, "M" if path.exists() else "A", new_texts(payload))
+        found += problems_for(repo, rel, "M" if path.exists() else "A", new_texts(payload, raw))
     if not found:
         return 0, ""
     message = (
