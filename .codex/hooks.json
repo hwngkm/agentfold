@@ -7,7 +7,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash -c 'root=\"$(git rev-parse --show-toplevel)\" && bash \"$root/scripts/_pyrun.sh\" \"$root/scripts/hooks/guard_write.py\"'",
+            "command": "git -c \"alias.guard=!unset GIT_DIR; cd $(git rev-parse --show-toplevel); bash scripts/_pyrun.sh scripts/hooks/guard_write.py\" guard",
             "timeout": 20
           }
         ]
@@ -17,7 +17,27 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash -c 'root=\"$(git rev-parse --show-toplevel)\" && bash \"$root/scripts/_pyrun.sh\" \"$root/scripts/hooks/guard_shell.py\"'",
+            "command": "git -c \"alias.guard=!unset GIT_DIR; cd $(git rev-parse --show-toplevel); bash scripts/_pyrun.sh scripts/hooks/guard_shell.py\" guard",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "apply_patch|Edit|Write|shell|local_shell|exec_command|Bash|mcp__.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "git -c \"alias.guard=!unset GIT_DIR; cd $(git rev-parse --show-toplevel); bash scripts/_pyrun.sh scripts/hooks/phi_egress_guard.py --hook\" guard",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "apply_patch|Edit|Write|shell|local_shell|exec_command|Bash|mcp__.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "git -c \"alias.guard=!unset GIT_DIR; cd $(git rev-parse --show-toplevel); bash scripts/_pyrun.sh scripts/hooks/memory_provenance_guard.py --hook\" guard",
             "timeout": 10
           }
         ]

@@ -561,4 +561,7 @@ invariants:
       - tests/guards/test_memory_guard_hook.py::test_guard_is_wired_into_every_layer
       - tests/guards/test_memory_guard_hook.py::test_antigravity_receives_the_denial
       - tests/guards/test_memory_guard_hook.py::test_antigravity_shell_commands_reach_the_shell_guard
+      - tests/guards/test_codex_gemini_guards.py::test_codex_patch_into_memory_is_blocked
+      - tests/guards/test_codex_gemini_guards.py::test_both_guards_are_wired
+      - tests/guards/test_codex_gemini_guards.py::test_the_configured_command_line_really_blocks
       - tests/guards/test_agentfold_upgrade_v23.py::test_mcp_profiles_contains_hipporag_and_laya
