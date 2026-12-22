@@ -12,7 +12,7 @@
           {
             "name": "agentctl-guard-write",
             "type": "command",
-            "command": "bash -c 'root=\"$(git rev-parse --show-toplevel)\" && bash \"$root/scripts/_pyrun.sh\" \"$root/scripts/hooks/guard_write.py\"'",
+            "command": "git -c \"alias.guard=!unset GIT_DIR; git rev-parse --show-toplevel >/dev/null && bash scripts/_pyrun.sh scripts/hooks/guard_write.py\" guard",
             "timeout": 20000,
             "description": "Chặn ghi vào vùng bảo vệ hoặc ngoài phạm vi ticket (thoát mã 2)"
           }
@@ -24,9 +24,33 @@
           {
             "name": "agentctl-guard-shell",
             "type": "command",
-            "command": "bash -c 'root=\"$(git rev-parse --show-toplevel)\" && bash \"$root/scripts/_pyrun.sh\" \"$root/scripts/hooks/guard_shell.py\"'",
+            "command": "git -c \"alias.guard=!unset GIT_DIR; git rev-parse --show-toplevel >/dev/null && bash scripts/_pyrun.sh scripts/hooks/guard_shell.py\" guard",
             "timeout": 10000,
             "description": "Chặn lệnh phá huỷ và đọc bí mật (thoát mã 2)"
+          }
+        ]
+      },
+      {
+        "matcher": "write_file|replace|run_shell_command|mcp_.*",
+        "hooks": [
+          {
+            "name": "agentctl-guard-phi",
+            "type": "command",
+            "command": "git -c \"alias.guard=!unset GIT_DIR; git rev-parse --show-toplevel >/dev/null && bash scripts/_pyrun.sh scripts/hooks/phi_egress_guard.py --hook\" guard",
+            "timeout": 10000,
+            "description": "Chặn dữ liệu định danh bệnh nhân (thoát mã 2)"
+          }
+        ]
+      },
+      {
+        "matcher": "write_file|replace|run_shell_command|mcp_.*",
+        "hooks": [
+          {
+            "name": "agentctl-guard-memory",
+            "type": "command",
+            "command": "git -c \"alias.guard=!unset GIT_DIR; git rev-parse --show-toplevel >/dev/null && bash scripts/_pyrun.sh scripts/hooks/memory_provenance_guard.py --hook\" guard",
+            "timeout": 10000,
+            "description": "Chặn câu tấn công ghi vào kho bộ nhớ (thoát mã 2)"
           }
         ]
       }

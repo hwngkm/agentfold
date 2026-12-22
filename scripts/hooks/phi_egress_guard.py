@@ -670,7 +670,8 @@ def run_pretooluse_hook(raw_stdin: str, repo_root: Path | None = None) -> int:
     profile = load_compliance_profile(root)
     findings: list[PhiFinding] = []
 
-    if tool_name.startswith("mcp__") or tool_name == "call_mcp_tool":
+    # Gemini CLI dat ten `mcp_<may chu>_<cong cu>`, cac cong cu khac dung `mcp__`
+    if tool_name.startswith("mcp_") or tool_name == "call_mcp_tool":
         mcp_hint = f"<mcp:{tool_name}>"
         for chunk in _iter_strings(tool_input):
             findings.extend(scan_text(chunk, path_hint=mcp_hint, compliance_profile=profile, check_external_llm=False))

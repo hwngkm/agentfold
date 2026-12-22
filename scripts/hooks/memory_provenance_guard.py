@@ -365,9 +365,10 @@ _SHELL_TARGET_RE = re.compile(
     re.IGNORECASE,
 )
 _MCP_MEMORY_WRITE_RE = re.compile(
-    r"^mcp__(?=.*(?:memor|hipporag))(?=.*(?:add|create|insert|write|store|save|update|index|remember))",
+    r"^mcp_(?=.*(?:memor|hipporag))(?=.*(?:add|create|insert|write|store|save|update|index|remember))",
     re.IGNORECASE,
 )
+_PATCH_HEADER_RE = re.compile(r"^\*\*\* (?:Add File|Update File|Delete File|Move to): (.+?)\s*$")
 _FULL_TEXT_KEYS = ("content", "Content", "CodeContent")
 _NEW_TEXT_KEYS = ("new_string", "ReplacementContent", "Replacement")
 
@@ -440,6 +441,29 @@ def _text_after(before: str, tool_input: Mapping[str, Any]) -> str:
     return text
 
 
+def _patch_writes(patch: str) -> list[tuple[str, str]]:
+    """Cac cap (tep dich, dong them vao) trong ban va `apply_patch` cua Codex."""
+    writes: list[tuple[str, list[str]]] = []
+    for line in patch.splitlines():
+        header = _PATCH_HEADER_RE.match(line)
+        if header and line.startswith("*** Move to:") and writes:
+            writes[-1] = (header[1], writes[-1][1])
+        elif header:
+            writes.append((header[1], []))
+        elif line.startswith("+") and writes:
+            writes[-1][1].append(line[1:])
+    return [(path, "\n".join(added)) for path, added in writes]
+
+
+def _patch_problems(patch: str, *, root: Path, secret: str) -> list[str]:
+    problems: list[str] = []
+    for path, added in _patch_writes(patch):
+        if is_memory_path(path):
+            before = _read_text(root / path)
+            problems += store_write_problems(path, before, f"{before}\n{added}", secret=secret)
+    return list(dict.fromkeys(problems))
+
+
 def _read_text(path: Path) -> str:
     try:
         return path.read_text(encoding="utf-8", errors="replace")
@@ -456,6 +480,8 @@ def _call_problems(tool_name: str, tool_input: Mapping[str, Any], *, root: Path,
         return store_write_problems(tool_name, "", "\n".join(_iter_strings(tool_input)), secret=secret)
     command = tool_input.get("command") or tool_input.get("CommandLine")
     if isinstance(command, str):
+        if "*** Begin Patch" in command:
+            return _patch_problems(command, root=root, secret=secret)
         if any(is_memory_path(target) for target in _SHELL_TARGET_RE.findall(command)):
             return store_write_problems("<shell>", "", command, secret=secret)
         return []
