@@ -54,6 +54,16 @@
         ]
       },
       {
+        "matcher": "write_file|edit_file|write_to_file|replace_file_content|multi_replace_file_content|run_command|mcp__.*|call_mcp_tool",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python -m tools.agentctl.agy_hook guard_memory",
+            "timeout": 10
+          }
+        ]
+      },
+      {
         "matcher": "mcp__.*fhir.*|.*fhir_create.*|.*fhir_update.*|.*ehr_write.*",
         "hooks": [
           {

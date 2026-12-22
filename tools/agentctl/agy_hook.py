@@ -8,8 +8,11 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from scripts.hooks._win_safe import force_utf8_stdio
+
 ROOT = Path(__file__).resolve().parents[2]
 _PATH_KEYS = ("Path", "TargetFile", "path", "file_path", "AbsolutePath")
+_MCP_NAMES = ("mcp__", "call_mcp_tool")
 _CMD_KEYS = ("CommandLine", "command")
 _TARGETS: dict[str, tuple[str, ...]] = {
     "guard_write": ("scripts/hooks/guard_write.py",),
@@ -17,6 +20,7 @@ _TARGETS: dict[str, tuple[str, ...]] = {
     "guard_phi_egress": ("scripts/hooks/phi_egress_guard.py", "--hook"),
     "guard_calc_sandbox": ("scripts/hooks/calc_sandbox_guard.py", "--hook"),
     "guard_fhir_grounding": ("scripts/hooks/fhir_grounding_gate.py", "--hook"),
+    "guard_memory": ("scripts/hooks/memory_provenance_guard.py", "--hook"),
     "post_edit": ("scripts/hooks/post_edit.py",),
     "evidence_start": ("scripts/hooks/evidence_gate.py", "start"),
     "evidence_stop": ("scripts/hooks/evidence_gate.py", "stop"),
@@ -57,6 +61,9 @@ def normalize_payload(raw_data: dict[str, Any]) -> dict[str, Any]:
     for key in _CONTENT_KEYS:
         if key in args:
             tool_input[key] = args[key]
+    if str(tool_call.get("name") or "").startswith(_MCP_NAMES):
+        # Tham so cua cong cu MCP dat ten tuy y, nen luoi canh phai thay tat ca
+        tool_input = {**args, **tool_input}
     return {"tool_input": tool_input}
 
 
@@ -107,6 +114,8 @@ def run_adapter(target: str, stdin_text: str) -> int:
 def main(argv: list[str] | None = None) -> int:
     args = argv if argv is not None else sys.argv[1:]
     target = args[0] if args else ""
+    # Khong co dong nay, ly do chan chua ky tu ngoai cp1252 lam dung tien trinh va mat quyet dinh deny
+    force_utf8_stdio()
     try:
         stdin_text = sys.stdin.read()
     except OSError:
