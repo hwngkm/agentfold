@@ -54,7 +54,7 @@
         ]
       },
       {
-        "matcher": "write_file|edit_file|write_to_file|replace_file_content|multi_replace_file_content|run_command|mcp__.*",
+        "matcher": "write_file|edit_file|write_to_file|replace_file_content|multi_replace_file_content|run_command|mcp__.*|call_mcp_tool",
         "hooks": [
           {
             "type": "command",

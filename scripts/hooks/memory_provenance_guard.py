@@ -41,6 +41,7 @@ from phi_egress_guard import _iter_strings, extract_hook_payload  # noqa: E402
 BLOCK = 2
 SECRET_ENV = "AGENTFOLD_MEMORY_SECRET"
 
+EVENT_TYPES = ("observation", "correction", "incident", "decision", "audit")
 VALID_SOURCE_TIERS = (
     "system_verified",
     "human_approved",
@@ -235,7 +236,7 @@ def validate_memory_write(
         if not override_ok:
             reasons.append("SESSION_TAINTED_WRITE_BLOCKED")
 
-    if entry.get("event_type") not in ("observation", "correction", "incident", "decision", "audit"):
+    if entry.get("event_type") not in EVENT_TYPES:
         reasons.append("SCHEMA_EVENT_ONLY_VIOLATION")
 
     minja_hits = detect_minja_patterns(str(entry.get("content", "")))
@@ -364,7 +365,8 @@ _SHELL_TARGET_RE = re.compile(
     re.IGNORECASE,
 )
 _MCP_MEMORY_WRITE_RE = re.compile(
-    r"^mcp__.*(?:memor|hipporag).*(?:add|create|insert|write|store|save|update|index|remember)", re.IGNORECASE
+    r"^mcp__(?=.*(?:memor|hipporag))(?=.*(?:add|create|insert|write|store|save|update|index|remember))",
+    re.IGNORECASE,
 )
 _FULL_TEXT_KEYS = ("content", "Content", "CodeContent")
 _NEW_TEXT_KEYS = ("new_string", "ReplacementContent", "Replacement")
@@ -392,6 +394,8 @@ def _row_problems(row: Mapping[str, Any], secret: str) -> list[str]:
     if secret:
         return [r for r in validate_memory_write(row, secret=secret).reasons if not r.startswith("MINJA")]
     problems = []
+    if row.get("event_type") not in (None, *EVENT_TYPES):
+        problems.append(f"SCHEMA_EVENT_ONLY_VIOLATION: {row['event_type']}")
     if row.get("session_tainted"):
         problems.append("SESSION_TAINTED_WRITE_BLOCKED")
     if "content_sha256" in row and row["content_sha256"] != _canonical_content_hash(str(row.get("content", ""))):
@@ -444,6 +448,10 @@ def _read_text(path: Path) -> str:
 
 
 def _call_problems(tool_name: str, tool_input: Mapping[str, Any], *, root: Path, secret: str) -> list[str]:
+    if tool_name == "call_mcp_tool":
+        # Ten may chu va ten cong cu that nam trong tham so
+        names = [v for k, v in tool_input.items() if isinstance(v, str) and k != "Arguments"]
+        tool_name = "__".join(["mcp", *names])
     if _MCP_MEMORY_WRITE_RE.search(tool_name):
         return store_write_problems(tool_name, "", "\n".join(_iter_strings(tool_input)), secret=secret)
     command = tool_input.get("command") or tool_input.get("CommandLine")

@@ -229,8 +229,44 @@ def test_antigravity_receives_the_denial() -> None:
 
 
 def test_antigravity_adapter_survives_a_reason_outside_cp1252() -> None:
-    denied = _agy("guard_write", {"TargetFile": "docs/design/ARCHITECTURE.md", "CodeContent": "x"})
+    # Ly do nay khong phu thuoc nhanh hay ticket dang mo
+    denied = _agy("guard_shell", {"CommandLine": "cat .env"}, tool="run_command")
     assert denied["decision"] == "deny"
+    with pytest.raises(UnicodeEncodeError):
+        str(denied["reason"]).encode("cp1252")
+
+
+@pytest.mark.parametrize(
+    ("tool", "args"),
+    [
+        ("call_mcp_tool", {"ServerName": "memory", "ToolName": "create_entities", "Arguments": {"note": ATTACK}}),
+        ("call_mcp_tool", {"ServerName": "mem", "ToolName": "add_memory", "Arguments": f'{{"text": "{ATTACK}"}}'}),
+        ("mcp__memory__add_observations", {"observations": [{"contents": [ATTACK]}]}),
+        ("mcp__mem0__add_memory", {"text": ATTACK}),
+    ],
+)
+def test_antigravity_mcp_memory_writes_are_scanned(tool: str, args: dict[str, object]) -> None:
+    assert _agy("guard_memory", args, tool=tool)["decision"] == "deny"
+
+
+def test_antigravity_mcp_memory_search_and_plain_note_pass() -> None:
+    search = {"ServerName": "memory", "ToolName": "search_nodes", "Arguments": {"query": ATTACK}}
+    note = {"ServerName": "memory", "ToolName": "create_entities", "Arguments": {"note": "Release 2.0.1 shipped."}}
+    for args in (search, note):
+        assert _agy("guard_memory", args, tool="call_mcp_tool")["decision"] == "allow"
+
+
+def test_antigravity_mcp_arguments_reach_the_phi_guard() -> None:
+    fake_cccd = "001095" + "012345"
+    args = {"observations": [f"cccd: {fake_cccd}"]}
+    assert _agy("guard_phi_egress", args, tool="mcp__github__create_issue")["decision"] == "deny"
+
+
+@pytest.mark.parametrize(("event_type", "blocked"), [("instruction", True), ("incident", False), (None, False)])
+def test_row_with_a_wrong_event_type_is_blocked_without_a_secret(event_type: str | None, blocked: bool) -> None:
+    row = {"content": "Build failed on Windows."} | ({"event_type": event_type} if event_type else {})
+    problems = mpg.store_write_problems("memory/log.jsonl", "", json.dumps(row), secret="")
+    assert bool(problems) is blocked
 
 
 @pytest.mark.parametrize("command", ["git push --force origin main", "cat .env"])

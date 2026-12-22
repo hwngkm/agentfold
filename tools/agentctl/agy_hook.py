@@ -12,6 +12,7 @@ from scripts.hooks._win_safe import force_utf8_stdio
 
 ROOT = Path(__file__).resolve().parents[2]
 _PATH_KEYS = ("Path", "TargetFile", "path", "file_path", "AbsolutePath")
+_MCP_NAMES = ("mcp__", "call_mcp_tool")
 _CMD_KEYS = ("CommandLine", "command")
 _TARGETS: dict[str, tuple[str, ...]] = {
     "guard_write": ("scripts/hooks/guard_write.py",),
@@ -60,6 +61,9 @@ def normalize_payload(raw_data: dict[str, Any]) -> dict[str, Any]:
     for key in _CONTENT_KEYS:
         if key in args:
             tool_input[key] = args[key]
+    if str(tool_call.get("name") or "").startswith(_MCP_NAMES):
+        # Tham so cua cong cu MCP dat ten tuy y, nen luoi canh phai thay tat ca
+        tool_input = {**args, **tool_input}
     return {"tool_input": tool_input}
 
 
