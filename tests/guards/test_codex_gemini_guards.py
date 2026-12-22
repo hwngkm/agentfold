@@ -152,3 +152,20 @@ def test_guards_find_the_right_repository_from_a_worktree(call: tuple[str, str, 
             assert (code, "docs/work/plans/PLAN-ZZ-01.md" in reason) == (2, True), reason
     finally:
         subprocess.run(["git", "worktree", "remove", "--force", str(tree)], cwd=ROOT, check=True)
+
+
+@pytest.mark.parametrize("name", ["a;echo HONG;b", "a (1)", "a'b"])
+@pytest.mark.parametrize("call", CALLS, ids=lambda call: f"{call[0]}-{call[2]}")
+def test_the_folder_name_never_becomes_part_of_the_command(
+    call: tuple[str, str, str], name: str, tmp_path: Path
+) -> None:
+    """PowerShell mo rong `$(...)` truoc khi goi git: ten thu muc co dau `;` tung chay thanh lenh."""
+    tree = tmp_path / name
+    subprocess.run(["git", "worktree", "add", "-q", "--detach", str(tree)], cwd=ROOT, check=True)
+    try:
+        tool = "Bash" if call[0].startswith(".codex") else "run_shell_command"
+        allowed = _run_configured(call, "guard_shell.py", tool, {"command": "git status"}, repo=tree)
+        assert allowed == (0, "")
+        assert _run_configured(call, "guard_shell.py", tool, {"command": "cat .env"}, repo=tree)[0] == 2
+    finally:
+        subprocess.run(["git", "worktree", "remove", "--force", str(tree)], cwd=ROOT, check=True)
