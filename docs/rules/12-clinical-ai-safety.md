@@ -65,3 +65,6 @@ FDA PCCP 3 phan va chay an (shadow mode) truoc khi kich hoat lam sang [CAN-KIEM-
 4. **Diem tin cay Beta-Binomial bat doi xung**: phat 3x khi ghi kha nghi, tran tin cay `<= 0.95`, kem phat hien ghi don EWMA (`BURST_WRITE_ANOMALY`).
 5. **Boc du lieu quyen han thap khi doc**: chi dat bo nho trong `<untrusted_memory_data role="reference_only">`, cam ghep vao system prompt.
 6. **Nhat ky kiem toan bam noi chuoi SHA-256 (JSONL)**: kiem dinh tinh toan ven bang `verify_audit_log()`.
+
+Hook chay lop 1-3 truoc moi lan ghi (`--hook`) va truoc commit (`--staged`); chu ky HMAC chi bat buoc khi dat `AGENTFOLD_MEMORY_SECRET`.
+Lop 4-6 la ham thu vien, ben goi phai tu dung. `session_tainted` do ben ghi tu khai, hook khong tu suy ra duoc.

@@ -26,7 +26,7 @@ from pathlib import PurePosixPath
 from typing import Any
 
 BLOCK = 2
-SHELL_TOOLS = {"Bash", "shell", "local_shell", "exec_command", "run_shell_command", "container.exec"}
+SHELL_TOOLS = {"Bash", "shell", "local_shell", "exec_command", "run_shell_command", "run_command", "container.exec"}
 READ_TOOLS = {"Read", "read_file", "read_many_files", "view", "NotebookRead"}
 _SPLIT = re.compile(r"&&|\|\||;|\||\n")
 _SEARCH = re.compile(r"^\s*(?:grep|egrep|rg|ag|findstr|Select-String|sls|git\s+grep|git\s+log|echo|printf)\b")
