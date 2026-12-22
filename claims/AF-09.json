@@ -1,0 +1,15 @@
+{
+  "allow": [],
+  "branch": "feature/AF-09-codex-gemini-guards",
+  "claimed_at": "2026-12-22T13:57:20Z",
+  "exclusive": [],
+  "lease_until": "2026-12-23T13:57:20Z",
+  "on_behalf_of": "R1",
+  "protected": [
+    "constitution",
+    "coordination",
+    "design"
+  ],
+  "session": "af-09",
+  "ticket": "AF-09"
+}
