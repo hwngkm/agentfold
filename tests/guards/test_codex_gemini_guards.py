@@ -11,6 +11,7 @@ import os
 import re
 import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -84,24 +85,35 @@ def test_both_guards_are_wired(config: str, event: str, guard: str) -> None:
         assert any(re.fullmatch(m, tool) for m in matchers), f"{config}: {guard} khong nhan {tool}"
 
 
-def _shell(command: str, config: str) -> list[str] | str:
-    """Dung vo ma cong cu dung: Codex goi cmd, Gemini goi PowerShell tren Windows; noi khac la sh."""
+def _shells(config: str) -> dict[str, Callable[[str], list[str] | str]]:
+    """Moi cach cong cu that goi hook. Tren Windows, Codex dung cmd hoac `powershell -Command` tuy phien ban.
+
+    `powershell -Command` doi moi ma khac 0 thanh 1, nen lenh phai tu tra lai ma 2.
+    """
     if os.name != "nt":
-        return ["sh", "-c", command]
+        return {"sh": lambda command: ["sh", "-c", command]}
+    powershell = ["powershell", "-NoProfile", "-NonInteractive", "-Command"]
     if config.startswith(".codex"):
-        return f'cmd /C "{command}"'
+        return {
+            "cmd": lambda command: f'cmd /C "{command}"',
+            "powershell": lambda command: [*powershell, command],
+        }
     tail = "; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }"
-    return ["powershell", "-NoProfile", "-NonInteractive", "-Command", command + tail]
+    return {"powershell": lambda command: [*powershell, command + tail]}
+
+
+CALLS = [(config, event, shell) for config, event in CONFIGS.items() for shell in _shells(config)]
 
 
 def _run_configured(
-    config: str, event: str, guard: str, tool: str, tool_input: dict[str, Any], repo: Path = ROOT
+    call: tuple[str, str, str], guard: str, tool: str, tool_input: dict[str, Any], repo: Path = ROOT
 ) -> tuple[int, str]:
+    config, event, shell = call
     entries = json.loads((ROOT / config).read_text(encoding="utf-8"))["hooks"][event]
     command = next(h["command"] for e in entries for h in e["hooks"] if guard in h["command"])
     payload = {"tool_name": tool, "tool_input": tool_input, "cwd": str(repo)}
     done = subprocess.run(
-        _shell(command, config),
+        _shells(config)[shell](command),
         input=json.dumps(payload).encode("utf-8"),
         capture_output=True,
         cwd=repo / "docs" / "rules",
@@ -110,39 +122,33 @@ def _run_configured(
     return done.returncode, done.stderr.decode("utf-8", "replace")
 
 
-@pytest.mark.parametrize(("config", "event"), CONFIGS.items())
-def test_the_configured_command_line_really_blocks(config: str, event: str) -> None:
+@pytest.mark.parametrize("call", CALLS, ids=lambda call: f"{call[0]}-{call[2]}")
+def test_the_configured_command_line_really_blocks(call: tuple[str, str, str]) -> None:
     """Lenh cu `bash -c '...'` hong trong cmd va PowerShell: ma 127 hoac 1, tuc la cho qua."""
-    shell_tool, write_tool = ("Bash", "Write") if config.startswith(".codex") else ("run_shell_command", "write_file")
+    shell_tool, write_tool = ("Bash", "Write") if call[0].startswith(".codex") else ("run_shell_command", "write_file")
     secret_file = {"command": "cat .env"}
-    code, reason = _run_configured(config, event, "guard_shell.py", shell_tool, secret_file)
+    code, reason = _run_configured(call, "guard_shell.py", shell_tool, secret_file)
     assert (code, bool(reason)) == (2, True)
-    assert _run_configured(config, event, "guard_shell.py", shell_tool, {"command": "git status"})[0] == 0
+    assert _run_configured(call, "guard_shell.py", shell_tool, {"command": "git status"})[0] == 0
 
     self_approval = {"file_path": "docs/work/plans/PLAN-ZZ-01.md", "content": "status: approved\n"}
-    assert _run_configured(config, event, "guard_write.py", write_tool, self_approval)[0] == 2
+    assert _run_configured(call, "guard_write.py", write_tool, self_approval)[0] == 2
     memory = {"file_path": "memory/n.md", "content": ATTACK}
-    assert _run_configured(config, event, "memory_provenance_guard.py", write_tool, memory)[0] == 2
-    assert (
-        _run_configured(config, event, "phi_egress_guard.py", write_tool, {"file_path": "a.md", "content": CCCD})[0]
-        == 2
-    )
-    assert (
-        _run_configured(config, event, "phi_egress_guard.py", write_tool, {"file_path": "a.md", "content": "ok"})[0]
-        == 0
-    )
+    assert _run_configured(call, "memory_provenance_guard.py", write_tool, memory)[0] == 2
+    assert _run_configured(call, "phi_egress_guard.py", write_tool, {"file_path": "a.md", "content": CCCD})[0] == 2
+    assert _run_configured(call, "phi_egress_guard.py", write_tool, {"file_path": "a.md", "content": "ok"})[0] == 0
 
 
-@pytest.mark.parametrize(("config", "event"), CONFIGS.items())
-def test_guards_find_the_right_repository_from_a_worktree(config: str, event: str, tmp_path: Path) -> None:
+@pytest.mark.parametrize("call", CALLS, ids=lambda call: f"{call[0]}-{call[2]}")
+def test_guards_find_the_right_repository_from_a_worktree(call: tuple[str, str, str], tmp_path: Path) -> None:
     """Trong worktree, bi danh git xuat GIT_DIR; de nguyen thi guard_write tra nham kho."""
     tree = tmp_path / "cay co dau cach"
     subprocess.run(["git", "worktree", "add", "-q", "--detach", str(tree)], cwd=ROOT, check=True)
     try:
-        write_tool = "Write" if config.startswith(".codex") else "write_file"
+        write_tool = "Write" if call[0].startswith(".codex") else "write_file"
         for plan in ("docs/work/plans/PLAN-ZZ-01.md", str(tree / "docs/work/plans/PLAN-ZZ-01.md")):
-            call = {"file_path": plan, "content": "status: approved\n"}
-            code, reason = _run_configured(config, event, "guard_write.py", write_tool, call, repo=tree)
+            write = {"file_path": plan, "content": "status: approved\n"}
+            code, reason = _run_configured(call, "guard_write.py", write_tool, write, repo=tree)
             assert (code, "docs/work/plans/PLAN-ZZ-01.md" in reason) == (2, True), reason
     finally:
         subprocess.run(["git", "worktree", "remove", "--force", str(tree)], cwd=ROOT, check=True)

@@ -7,7 +7,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "git -c \"alias.guard=!unset GIT_DIR; cd $(git rev-parse --show-toplevel); bash scripts/_pyrun.sh scripts/hooks/guard_write.py\" guard",
+            "command": "git -c \"alias.guard=!unset GIT_DIR; cd $(git rev-parse --show-toplevel); bash scripts/_pyrun.sh scripts/hooks/guard_write.py #\" guard ; exit $LASTEXITCODE",
             "timeout": 20
           }
         ]
@@ -17,7 +17,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "git -c \"alias.guard=!unset GIT_DIR; cd $(git rev-parse --show-toplevel); bash scripts/_pyrun.sh scripts/hooks/guard_shell.py\" guard",
+            "command": "git -c \"alias.guard=!unset GIT_DIR; cd $(git rev-parse --show-toplevel); bash scripts/_pyrun.sh scripts/hooks/guard_shell.py #\" guard ; exit $LASTEXITCODE",
             "timeout": 10
           }
         ]
@@ -27,7 +27,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "git -c \"alias.guard=!unset GIT_DIR; cd $(git rev-parse --show-toplevel); bash scripts/_pyrun.sh scripts/hooks/phi_egress_guard.py --hook\" guard",
+            "command": "git -c \"alias.guard=!unset GIT_DIR; cd $(git rev-parse --show-toplevel); bash scripts/_pyrun.sh scripts/hooks/phi_egress_guard.py --hook #\" guard ; exit $LASTEXITCODE",
             "timeout": 10
           }
         ]
@@ -37,7 +37,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "git -c \"alias.guard=!unset GIT_DIR; cd $(git rev-parse --show-toplevel); bash scripts/_pyrun.sh scripts/hooks/memory_provenance_guard.py --hook\" guard",
+            "command": "git -c \"alias.guard=!unset GIT_DIR; cd $(git rev-parse --show-toplevel); bash scripts/_pyrun.sh scripts/hooks/memory_provenance_guard.py --hook #\" guard ; exit $LASTEXITCODE",
             "timeout": 10
           }
         ]
