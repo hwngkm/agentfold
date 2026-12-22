@@ -18,7 +18,6 @@ from __future__ import annotations
 
 import json
 import os
-import re
 import sys
 from collections.abc import Sequence
 from pathlib import Path
@@ -28,9 +27,17 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from scripts.hooks._codex_patch import PatchSection, patch_sections  # noqa: E402
+
 BLOCK = 2
-_PATCH_FILE = re.compile(r"^\*\*\* (?:Add|Update|Delete) File: (.+?)\s*$", re.MULTILINE)
-_PATCH_MOVE = re.compile(r"^\*\*\* Move to: (.+?)\s*$", re.MULTILINE)
+
+
+def _patch_of(tool_input: dict[str, Any]) -> list[PatchSection]:
+    """Bản vá `apply_patch` nằm trong `command` (chuỗi hoặc danh sách); danh sách rỗng khi lệnh không phải bản vá."""
+    command = tool_input.get("command")
+    if isinstance(command, list):
+        command = "\n".join(part for part in command if isinstance(part, str))
+    return patch_sections(command) if isinstance(command, str) else []
 
 
 def target_paths(payload: dict[str, Any]) -> list[str]:
@@ -46,16 +53,15 @@ def target_paths(payload: dict[str, Any]) -> list[str]:
     for edit in tool_input.get("edits") or []:
         if isinstance(edit, dict) and isinstance(edit.get("file_path"), str):
             paths.append(edit["file_path"])
-    command = tool_input.get("command")
-    if isinstance(command, list):
-        command = "\n".join(part for part in command if isinstance(part, str))
-    if isinstance(command, str) and "*** Begin Patch" in command:
-        paths += _PATCH_FILE.findall(command) + _PATCH_MOVE.findall(command)
-    return paths
+    return paths + [path for section in _patch_of(tool_input) for path in section.paths]
 
 
-def new_texts(payload: dict[str, Any]) -> list[str]:
-    """Nội dung mà lượt gọi công cụ sắp ghi (Write `content`, Edit `new_string`, patch...), để phát hiện tự duyệt kế hoạch."""
+def new_texts(payload: dict[str, Any], target: str) -> list[str]:
+    """Nội dung sắp ghi vào `target` (Write `content`, Edit `new_string`, patch...), để phát hiện tự duyệt kế hoạch.
+
+    Với bản vá chỉ lấy các dòng THÊM vào chính `target`, đã bỏ dấu `+`: dòng ngữ cảnh, dòng bị xoá và phần của
+    tệp khác không phải nội dung mới của tệp này.
+    """
     tool_input = payload.get("tool_input") or payload.get("toolInput") or {}
     if not isinstance(tool_input, dict):
         return []
@@ -65,12 +71,7 @@ def new_texts(payload: dict[str, Any]) -> list[str]:
         for edit in tool_input.get("edits") or []
         if isinstance(edit, dict) and isinstance(v := edit.get("new_string"), str)
     ]
-    command = tool_input.get("command")
-    if isinstance(command, list):
-        command = "\n".join(part for part in command if isinstance(part, str))
-    if isinstance(command, str) and "*** Begin Patch" in command:
-        texts.append(command)
-    return texts
+    return texts + [section.added for section in _patch_of(tool_input) if target in section.paths]
 
 
 def _nearest_existing_dir(path: Path) -> Path:
@@ -140,7 +141,7 @@ def decide(payload: dict[str, Any], *, cwd: Path) -> tuple[int, str]:
             rel = Path(os.path.realpath(path)).relative_to(Path(os.path.realpath(repo))).as_posix()
         except ValueError:
             continue
-        found += problems_for(repo, rel, "M" if path.exists() else "A", new_texts(payload))
+        found += problems_for(repo, rel, "M" if path.exists() else "A", new_texts(payload, raw))
     if not found:
         return 0, ""
     message = (

@@ -35,6 +35,7 @@ _HOOK_DIR = Path(__file__).resolve().parent
 if str(_HOOK_DIR) not in sys.path:
     sys.path.insert(0, str(_HOOK_DIR))
 
+from _codex_patch import patch_sections  # noqa: E402
 from _win_safe import force_utf8_stdio  # noqa: E402
 from phi_egress_guard import _iter_strings, extract_hook_payload  # noqa: E402
 
@@ -368,7 +369,6 @@ _MCP_MEMORY_WRITE_RE = re.compile(
     r"^mcp_(?=.*(?:memor|hipporag))(?=.*(?:add|create|insert|write|store|save|update|index|remember))",
     re.IGNORECASE,
 )
-_PATCH_HEADER_RE = re.compile(r"^\*\*\* (?:Add File|Update File|Delete File|Move to): (.+?)\s*$")
 _FULL_TEXT_KEYS = ("content", "Content", "CodeContent")
 _NEW_TEXT_KEYS = ("new_string", "ReplacementContent", "Replacement")
 
@@ -441,26 +441,13 @@ def _text_after(before: str, tool_input: Mapping[str, Any]) -> str:
     return text
 
 
-def _patch_writes(patch: str) -> list[tuple[str, str]]:
-    """Cac cap (tep dich, dong them vao) trong ban va `apply_patch` cua Codex."""
-    writes: list[tuple[str, list[str]]] = []
-    for line in patch.splitlines():
-        header = _PATCH_HEADER_RE.match(line)
-        if header and line.startswith("*** Move to:") and writes:
-            writes[-1] = (header[1], writes[-1][1])
-        elif header:
-            writes.append((header[1], []))
-        elif line.startswith("+") and writes:
-            writes[-1][1].append(line[1:])
-    return [(path, "\n".join(added)) for path, added in writes]
-
-
 def _patch_problems(patch: str, *, root: Path, secret: str) -> list[str]:
     problems: list[str] = []
-    for path, added in _patch_writes(patch):
+    for section in patch_sections(patch):
+        path = section.move_to or section.path
         if is_memory_path(path):
             before = _read_text(root / path)
-            problems += store_write_problems(path, before, f"{before}\n{added}", secret=secret)
+            problems += store_write_problems(path, before, f"{before}\n{section.added}", secret=secret)
     return list(dict.fromkeys(problems))
 
 
