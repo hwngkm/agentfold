@@ -563,5 +563,8 @@ invariants:
       - tests/guards/test_memory_guard_hook.py::test_antigravity_shell_commands_reach_the_shell_guard
       - tests/guards/test_codex_gemini_guards.py::test_codex_patch_into_memory_is_blocked
       - tests/guards/test_codex_gemini_guards.py::test_both_guards_are_wired
+      - tests/guards/test_codex_patch_reader.py::test_indented_header_does_not_get_past_the_write_guard
+      - tests/guards/test_codex_patch_reader.py::test_indented_header_does_not_get_past_the_memory_guard
+      - tests/guards/test_patch_self_approval.py::test_added_approval_is_blocked
       - tests/guards/test_codex_gemini_guards.py::test_the_configured_command_line_really_blocks
       - tests/guards/test_agentfold_upgrade_v23.py::test_mcp_profiles_contains_hipporag_and_laya
