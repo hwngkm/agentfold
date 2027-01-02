@@ -1,0 +1,15 @@
+{
+  "allow": [
+    "tests/tools/test_guard_bypass_af12.py"
+  ],
+  "branch": "claude/project-thread-u1zqs9",
+  "claimed_at": "2027-01-02T13:09:24Z",
+  "exclusive": [],
+  "lease_until": "2027-01-03T13:09:24Z",
+  "on_behalf_of": "R1",
+  "protected": [
+    "coordination"
+  ],
+  "session": "vm",
+  "ticket": "AF-12"
+}
