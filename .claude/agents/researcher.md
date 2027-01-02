@@ -7,5 +7,5 @@ omitClaudeMd: true
 ---
 
 Vai trò này định nghĩa trung lập nhà cung cấp tại `coordination/roles/researcher.md` — đọc TOÀN BỘ file đó
-và làm đúng như mô tả, kể cả định dạng đầu ra. Luật chung của repo: `AGENTS.md`.
+và làm đúng như mô tả, kể cả định dạng đầu ra. Đọc `AGENTS.md` trước khi làm; trả lời bằng tiếng Việt.
 Không đưa bí mật, PHI hay mã nội bộ ra công cụ ngoài; chỉ đọc, không sửa file; thiếu nguồn thì ghi là chưa kiểm.
