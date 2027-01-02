@@ -35,7 +35,7 @@ _HOOK_DIR = Path(__file__).resolve().parent
 if str(_HOOK_DIR) not in sys.path:
     sys.path.insert(0, str(_HOOK_DIR))
 
-from _codex_patch import patch_sections  # noqa: E402
+from _codex_patch import is_patch_only, patch_sections, shell_commands  # noqa: E402
 from _win_safe import force_utf8_stdio  # noqa: E402
 from phi_egress_guard import _iter_strings, extract_hook_payload  # noqa: E402
 
@@ -465,13 +465,17 @@ def _call_problems(tool_name: str, tool_input: Mapping[str, Any], *, root: Path,
         tool_name = "__".join(["mcp", *names])
     if _MCP_MEMORY_WRITE_RE.search(tool_name):
         return store_write_problems(tool_name, "", "\n".join(_iter_strings(tool_input)), secret=secret)
-    command = tool_input.get("command") or tool_input.get("CommandLine")
-    if isinstance(command, str):
-        if "*** Begin Patch" in command:
-            return _patch_problems(command, root=root, secret=secret)
-        if any(is_memory_path(target) for target in _SHELL_TARGET_RE.findall(command)):
-            return store_write_problems("<shell>", "", command, secret=secret)
-        return []
+    commands = shell_commands(tool_input)
+    if commands:
+        problems: list[str] = []
+        for command, argv in commands:
+            if "*** Begin Patch" in command:
+                problems += _patch_problems(command, root=root, secret=secret)
+            if is_patch_only(tool_name, command, argv):
+                continue
+            if any(is_memory_path(target) for target in _SHELL_TARGET_RE.findall(command)):
+                problems += store_write_problems("<shell>", "", command, secret=secret)
+        return list(dict.fromkeys(problems))
     path = next((v for k in ("file_path", "TargetFile", "Path", "path") if isinstance(v := tool_input.get(k), str)), "")
     if not is_memory_path(path):
         return []

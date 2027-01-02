@@ -22,8 +22,12 @@ import json
 import os
 import re
 import sys
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 from typing import Any
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from _codex_patch import is_patch_only, shell_commands  # noqa: E402
 
 BLOCK = 2
 SHELL_TOOLS = {"Bash", "shell", "local_shell", "exec_command", "run_shell_command", "run_command", "container.exec"}
@@ -107,12 +111,10 @@ def reason_for_payload(payload: dict[str, Any]) -> str | None:
     tool_input = payload.get("tool_input") or payload.get("toolInput") or {}
     if not isinstance(tool_input, dict):
         return None
-    command = tool_input.get("command")
-    if isinstance(command, list):
-        command = " ".join(part for part in command if isinstance(part, str))
-    if isinstance(command, str) and (tool in SHELL_TOOLS or isinstance(tool_input.get("command"), list)):
-        if "*** Begin Patch" not in command:
-            return reason_for_command(command)
+    for command, argv in shell_commands(tool_input):
+        if (tool in SHELL_TOOLS or argv is not None) and not is_patch_only(tool, command, argv):
+            if reason := reason_for_command(command):
+                return reason
     if tool in READ_TOOLS:
         for key in ("file_path", "path", "absolute_path", "notebook_path"):
             value = tool_input.get(key)
